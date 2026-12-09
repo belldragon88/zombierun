@@ -2,13 +2,15 @@ const PLAYER_BASE_SPEED = 175;
 const PLAYER_MAX_HP = 1;
 const PLAYER_RADIUS = 16;
 
-const MAX_DIFFICULTY_TIME = 90; // 1분 30초(90초) 도달 시 최고 난이도 고정
-const DIFFICULTY_STEP_SECONDS = 10; // 10초 단위로 난이도 상승
+const MAX_DIFFICULTY_TIME = 135; // 15초 * 9단계 = 2분 15초 도달 시 최고 난이도 고정
+const DIFFICULTY_STEP_SECONDS = 15; // 15초 단위로 난이도 상승
 const MAX_DIFFICULTY_LEVEL = 10;
 
 const NUKE_PEACE_DURATION = 30; // 핵폭탄 후 30초간 좀비 미출현
 const BOMB_BLAST_RADIUS = 340;
 const VEHICLE_DURATION = 30; // 탈것 탑승 제한시간 30초
+const BOSS_INTERVAL = 120; // 2분(120초)마다 보스전 발동
+const BOSS_COOLDOWN_DURATION = 15; // 보스 처치 후 15초 휴식 쿨타임
 
 const BASE_VISION_INNER = 285;
 const BASE_VISION_OUTER = 430;

@@ -61,6 +61,16 @@ const SPRITE_PALETTES = {
     'a': '#64748b', // 어깨 아머
     'e': '#ef4444',
   },
+  zombie_boss: {
+    'm': '#991b1b', // 붉은 살점
+    'M': '#450a0a', // 썩은 핏빛 음영
+    'v': '#db2777', // 징그러운 혈관/내장
+    'p': '#84cc16', // 독성 농포/고름
+    'P': '#3f6212', // 농포 테두리
+    'e': '#fef08a', // 노란 다중 눈
+    'E': '#ef4444', // 붉은 다중 눈
+    't': '#f8fafc', // 뾰족한 이빨
+  },
   horse: {
     'm': '#92400e', // 갈색 몸통
     'M': '#78350f', // 어두운 갈색
@@ -210,6 +220,26 @@ const SPRITE_MAPS = {
     '....kkaaaaaakk......',
     '......kkkkkk........',
     '....................',
+  ],
+  zombie_boss: [
+    '......kkkkkk............',
+    '....kkMMMMMMkk..........',
+    '..kkMmmmPppmmMkk........',
+    '.kMmmvvvvmmMmmMkkk......',
+    '.kMmvvMMmmppmmMMmmkkkk..',
+    'kMmvMMmmmmmmMmmmMMmmmmk.',
+    'kMmMMmpPMmmMmvvvEmEemttk',
+    'kMmMMmppMmmMmvvveMeEmttk',
+    'kMmMMmmmmMMMMmMmEeeeMmk.',
+    'kMmvvMMmppppMMmmMmmmttk.',
+    'kMmMMmmMmvvvMmmEMeEmttk.',
+    'kMmMMmmMmvvvMmmEemeEmtk.',
+    'kMmvvMMmmmmMMmmmMmmMmk..',
+    '.kMmvMMmPpmmmmMMmmkkk...',
+    '.kMmmvvvvmmmmMMkkk......',
+    '..kkMmmmmmmMMkk.........',
+    '....kkMMMMMMkk..........',
+    '......kkkkkk............',
   ],
   horse: [
     '......kkkkkkkk........',

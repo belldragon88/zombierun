@@ -125,6 +125,18 @@ class SoundEngine {
   playKill() {
     this.playTone({ freq: 260, endFreq: 120, duration: 0.045, type: 'sine', gain: 0.035 });
   }
+
+  playBossAlarm() {
+    if (this.muted || !this.ctx) return;
+    for (let i = 0; i < 3; i++) {
+      setTimeout(() => {
+        this.playTone({ freq: 520, endFreq: 880, duration: 0.22, type: 'sawtooth', gain: 0.14 });
+        setTimeout(() => {
+          this.playTone({ freq: 880, endFreq: 420, duration: 0.22, type: 'sawtooth', gain: 0.12 });
+        }, 220);
+      }, i * 520);
+    }
+  }
 }
 
 const sound = new SoundEngine();

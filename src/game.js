@@ -16,6 +16,13 @@ const hudLevel = document.getElementById('hud-level');
 const hudDiffBar = document.getElementById('hud-diff-bar');
 const nukeBanner = document.getElementById('nuke-banner');
 const nukeTimerEl = document.getElementById('nuke-timer');
+const bossHud = document.getElementById('boss-hud');
+const bossTitleEl = document.getElementById('boss-title');
+const bossHpText = document.getElementById('boss-hp-text');
+const bossHpBar = document.getElementById('boss-hp-bar');
+const bossCooldownBanner = document.getElementById('boss-cooldown-banner');
+const bossCooldownTimerEl = document.getElementById('boss-cooldown-timer');
+const bossAlarmOverlay = document.getElementById('boss-alarm-overlay');
 const eventToast = document.getElementById('event-toast');
 
 const hpPill = document.getElementById('hp-pill');
@@ -186,6 +193,11 @@ function createInitialState() {
     toastTimer: 0,
 
     nukePeaceTimer: 0,
+    bossActive: false,
+    bossCount: 0,
+    nextBossTime: BOSS_INTERVAL,
+    bossCooldownTimer: 0,
+    bossAlarmTimer: 0,
     scopeTimer: 0,
     visionInner: BASE_VISION_INNER,
     visionOuter: BASE_VISION_OUTER,
@@ -349,6 +361,9 @@ function startGame() {
   hud.classList.remove('hidden');
   statusHud.classList.remove('hidden');
   nukeBanner.classList.add('hidden');
+  bossHud.classList.add('hidden');
+  bossCooldownBanner.classList.add('hidden');
+  bossAlarmOverlay.classList.add('hidden');
   eventToast.classList.add('hidden');
   spawnInitialItems();
   lastFrameTime = performance.now();
@@ -530,6 +545,94 @@ function spawnZombie() {
   }
 }
 
+function spawnBoss() {
+  const p = state.player;
+  state.bossCount += 1;
+  state.bossActive = true;
+
+  // 맵 4면 끝자락 중 플레이어와 충분히 떨어진 위치에서 출현
+  let bx = WORLD_MIN + 70;
+  let by = WORLD_MIN + 70;
+  let bestDist = -1;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const edge = Math.floor(Math.random() * 4);
+    let cx, cy;
+    if (edge === 0) {
+      cx = WORLD_MIN + 70;
+      cy = randRange(WORLD_MIN + 100, WORLD_MAX - 100);
+    } else if (edge === 1) {
+      cx = WORLD_MAX - 70;
+      cy = randRange(WORLD_MIN + 100, WORLD_MAX - 100);
+    } else if (edge === 2) {
+      cx = randRange(WORLD_MIN + 100, WORLD_MAX - 100);
+      cy = WORLD_MIN + 70;
+    } else {
+      cx = randRange(WORLD_MIN + 100, WORLD_MAX - 100);
+      cy = WORLD_MAX - 70;
+    }
+    const d = Math.hypot(cx - p.x, cy - p.y);
+    if (d > bestDist) {
+      bestDist = d;
+      bx = cx;
+      by = cy;
+    }
+    if (d >= 750) break;
+  }
+
+  const bossHp = 2200 + (state.bossCount - 1) * 1200;
+
+  state.zombies.push({
+    x: bx,
+    y: by,
+    radius: 46,
+    hp: bossHp,
+    maxHp: bossHp,
+    speed: 74 + Math.min(20, (state.bossCount - 1) * 4),
+    damage: 45,
+    score: 1000 * state.bossCount,
+    color: '#991b1b',
+    headColor: '#450a0a',
+    typeId: 'boss',
+    isBoss: true,
+    hitFlash: 0,
+    vxKnock: 0,
+    vyKnock: 0,
+    wobble: 0,
+    slideSign: 1,
+  });
+
+  state.bossAlarmTimer = 3.5;
+  bossAlarmOverlay.classList.remove('hidden');
+  sound.playBossAlarm();
+  addShake(16, 0.6);
+  state.flashColor = '#ef4444';
+  state.flashAlpha = 0.28;
+  showToast(`🚨 BOSS WAVE ${state.bossCount}! 맵 끝에서 초거대 보스 출현! (난이도 정지)`, 3.8);
+  addFloatingText(p.x, p.y - 36, '🚨 BOSS AT MAP EDGE!', '#ef4444');
+}
+
+function dropBossLoot(bx, by) {
+  for (let k = 0; k < 4; k++) {
+    const itemDef = pickWeightedItem();
+    const ang = (Math.PI * 2 * k) / 4 + randRange(-0.3, 0.3);
+    const r = randRange(24, 52);
+    const ix = clamp(bx + Math.cos(ang) * r, WORLD_MIN + 26, WORLD_MAX - 26);
+    const iy = clamp(by + Math.sin(ang) * r, WORLD_MIN + 26, WORLD_MAX - 26);
+    state.pickups.push({
+      x: ix,
+      y: iy,
+      radius: 20,
+      kind: itemDef.kind,
+      sub: itemDef.sub,
+      icon: itemDef.icon,
+      label: itemDef.label,
+      color: itemDef.color,
+      bobPhase: Math.random() * Math.PI * 2,
+      ttl: 55,
+    });
+  }
+}
+
 // Explosions & Special Weapons
 function explodeAt(x, y, radius, damage, isNuke = false) {
   sound.playExplosion(isNuke);
@@ -565,7 +668,8 @@ function explodeAt(x, y, radius, damage, isNuke = false) {
     const z = state.zombies[i];
     const d = Math.hypot(z.x - x, z.y - y);
     if (isNuke || d <= radius + z.radius) {
-      damageZombie(i, damage, 0, 0, true);
+      const appliedDmg = z.isBoss ? Math.min(damage, isNuke ? 1200 : 550) : damage;
+      damageZombie(i, appliedDmg, 0, 0, true);
     }
   }
 }
@@ -594,8 +698,9 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false) {
   if (!z) return;
   z.hp -= amount;
   z.hitFlash = 0.1;
-  z.vxKnock += kx;
-  z.vyKnock += ky;
+  const knockMult = z.isBoss ? 0.08 : 1;
+  z.vxKnock += kx * knockMult;
+  z.vyKnock += ky * knockMult;
 
   if (z.hp <= 0) {
     state.kills += 1;
@@ -604,6 +709,40 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false) {
     }
     state.score += z.score;
     if (!silent) sound.playKill();
+
+    if (z.isBoss) {
+      state.bossActive = false;
+      state.bossCooldownTimer = BOSS_COOLDOWN_DURATION;
+      state.nextBossTime = Math.max(state.nextBossTime + BOSS_INTERVAL, state.elapsed + BOSS_INTERVAL);
+
+      // 사망 지점에 무작위 아이템 4개 드랍!
+      dropBossLoot(z.x, z.y);
+
+      sound.playExplosion(true);
+      addShake(20, 0.6);
+      state.flashColor = '#4ade80';
+      state.flashAlpha = 0.35;
+      addFloatingText(z.x, z.y - 36, '🎉 BOSS DEFEATED! +4 ITEMS!', '#4ade80');
+      showToast(`🎉 초거대 보스 처치! 15초 정비 시간 & 아이템 4개 드랍!`, 3.8);
+
+      // 보스 사망 파편 이펙트
+      for (let i = 0; i < 40; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = randRange(70, 360);
+        state.particles.push({
+          x: z.x,
+          y: z.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          radius: randRange(4, 9),
+          color: i % 2 === 0 ? '#84cc16' : '#ef4444',
+          life: randRange(0.4, 0.9),
+          maxLife: 0.9,
+        });
+      }
+      state.zombies.splice(index, 1);
+      return;
+    }
 
     // 피 데칼 & 파티클
     if (state.decals.length < 180) {
@@ -864,20 +1003,29 @@ function collectPickup(item) {
 function update(dt) {
   const p = state.player;
 
-  // 1. Time Attack & Difficulty Progression (Steps every 10s, Caps at 90s)
+  // 1. Time Attack & Difficulty Progression (Steps every 15s, Paused during Boss, Caps at 135s)
   state.elapsed += dt;
-  state.difficultyTime = Math.min(MAX_DIFFICULTY_TIME, state.difficultyTime + dt);
-  state.difficultyRatio = clamp(state.difficultyTime / MAX_DIFFICULTY_TIME, 0, 1);
-  const nextLevel = Math.min(
-    MAX_DIFFICULTY_LEVEL,
-    1 + Math.floor(state.difficultyTime / DIFFICULTY_STEP_SECONDS)
-  );
-  if (nextLevel > state.level) {
-    state.level = nextLevel;
-    if (state.level >= MAX_DIFFICULTY_LEVEL) {
-      showToast('🔥 최고 난이도 LV.10 MAX 도달! (난이도 고정)', 3.0);
-    } else {
-      showToast(`⚠️ 난이도 상승! LV.${state.level}`, 1.8);
+  if (!state.bossActive) {
+    state.difficultyTime = Math.min(MAX_DIFFICULTY_TIME, state.difficultyTime + dt);
+    state.difficultyRatio = clamp(state.difficultyTime / MAX_DIFFICULTY_TIME, 0, 1);
+    const nextLevel = Math.min(
+      MAX_DIFFICULTY_LEVEL,
+      1 + Math.floor(state.difficultyTime / DIFFICULTY_STEP_SECONDS)
+    );
+    if (nextLevel > state.level) {
+      state.level = nextLevel;
+      if (state.level >= MAX_DIFFICULTY_LEVEL) {
+        showToast('🔥 최고 난이도 LV.10 MAX 도달! (난이도 고정)', 3.0);
+      } else {
+        showToast(`⚠️ 난이도 상승! LV.${state.level}`, 1.8);
+      }
+    }
+  }
+
+  if (state.bossAlarmTimer > 0) {
+    state.bossAlarmTimer -= dt;
+    if (state.bossAlarmTimer <= 0) {
+      bossAlarmOverlay.classList.add('hidden');
     }
   }
 
@@ -1115,10 +1263,19 @@ function update(dt) {
   state.visionInner += (targetInner - state.visionInner) * Math.min(1, dt * 4);
   state.visionOuter += (targetOuter - state.visionOuter) * Math.min(1, dt * 4);
 
-  // 4. Nuke Peace Timer & Zombie Spawning
+  // 4. Boss Wave Trigger (Every 2 mins), Boss Cooldown (15s), Nuke Peace & Zombie Spawning
+  if (!state.bossActive && state.elapsed >= state.nextBossTime) {
+    spawnBoss();
+  }
+
+  if (state.bossCooldownTimer > 0) {
+    state.bossCooldownTimer = Math.max(0, state.bossCooldownTimer - dt);
+  }
   if (state.nukePeaceTimer > 0) {
     state.nukePeaceTimer = Math.max(0, state.nukePeaceTimer - dt);
-  } else {
+  }
+
+  if (!state.bossActive && state.bossCooldownTimer <= 0 && state.nukePeaceTimer <= 0) {
     state.zombieSpawnTimer -= dt;
     if (state.zombieSpawnTimer <= 0) {
       spawnZombie();
@@ -1238,22 +1395,56 @@ function update(dt) {
     z.vxKnock *= Math.pow(0.02, dt);
     z.vyKnock *= Math.pow(0.02, dt);
 
-    // 건물/강 충돌 시 우회 슬라이드 (다리나 골목길로 몰려오도록)
-    if (resolveWorldCollision(z, z.radius)) {
-      const movedDist = Math.hypot(z.x - prevX, z.y - prevY);
-      if (movedDist < z.speed * dt * 0.35) {
-        const sDirX = -dirY * z.slideSign;
-        const sDirY = dirX * z.slideSign;
-        z.x += sDirX * z.speed * 0.85 * dt;
-        z.y += sDirY * z.speed * 0.85 * dt;
-        resolveWorldCollision(z, z.radius);
-      }
-    }
+    if (z.isBoss) {
+      // 초거대 보스는 건물·강 지형지물을 모두 무시하고 직진! (맵 외곽 경계만 제한)
+      z.x = clamp(z.x, WORLD_MIN + z.radius, WORLD_MAX - z.radius);
+      z.y = clamp(z.y, WORLD_MIN + z.radius, WORLD_MAX - z.radius);
 
-    // 너무 멀어진 좀비는 반대편으로 재배치 효과 위해 정리
-    if (dist > 1400) {
-      state.zombies.splice(i, 1);
-      continue;
+      // 보스가 지나가는 경로의 일반 좀비들을 밟아 죽임 (팀킬)
+      for (let j = state.zombies.length - 1; j >= 0; j--) {
+        const other = state.zombies[j];
+        if (other.isBoss) continue;
+        const od = Math.hypot(other.x - z.x, other.y - z.y);
+        if (od < z.radius + other.radius - 4) {
+          if (state.decals.length < 180) {
+            state.decals.push({ x: other.x, y: other.y, radius: other.radius * 1.2, alpha: 0.48 });
+          }
+          for (let k = 0; k < 5; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = randRange(35, 140);
+            state.particles.push({
+              x: other.x,
+              y: other.y,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              radius: randRange(2.5, 4.5),
+              color: '#ef4444',
+              life: 0.35,
+              maxLife: 0.35,
+            });
+          }
+          state.zombies.splice(j, 1);
+          if (j < i) i--;
+        }
+      }
+    } else {
+      // 일반 좀비: 건물/강 충돌 시 우회 슬라이드
+      if (resolveWorldCollision(z, z.radius)) {
+        const movedDist = Math.hypot(z.x - prevX, z.y - prevY);
+        if (movedDist < z.speed * dt * 0.35) {
+          const sDirX = -dirY * z.slideSign;
+          const sDirY = dirX * z.slideSign;
+          z.x += sDirX * z.speed * 0.85 * dt;
+          z.y += sDirY * z.speed * 0.85 * dt;
+          resolveWorldCollision(z, z.radius);
+        }
+      }
+
+      // 너무 멀어진 일반 좀비는 정리
+      if (dist > 1400) {
+        state.zombies.splice(i, 1);
+        continue;
+      }
     }
 
     // 플레이어 / 탈것 충돌
@@ -1322,11 +1513,13 @@ function update(dt) {
     }
   }
 
-  // 좀비 간 간단한 겹침 해소 (뭉침 방지)
+  // 좀비 간 간단한 겹침 해소 (뭉침 방지, 보스는 제외)
   for (let i = 0; i < state.zombies.length; i++) {
     const a = state.zombies[i];
+    if (a.isBoss) continue;
     for (let j = i + 1; j < Math.min(i + 10, state.zombies.length); j++) {
       const b = state.zombies[j];
+      if (b.isBoss) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const minD = a.radius + b.radius;
@@ -1423,6 +1616,23 @@ function updateHUD() {
   hudLevel.textContent = isMax ? `LV.${state.level} MAX` : `LV.${state.level}`;
   hudLevel.classList.toggle('maxed', isMax);
   hudDiffBar.style.width = `${Math.round(state.difficultyRatio * 100)}%`;
+
+  const boss = state.zombies.find((z) => z.isBoss);
+  if (boss) {
+    bossHud.classList.remove('hidden');
+    bossTitleEl.textContent = `🧬 MUTANT COLOSSUS (LV.${state.bossCount})`;
+    bossHpText.textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
+    bossHpBar.style.width = `${clamp((boss.hp / boss.maxHp) * 100, 0, 100)}%`;
+  } else {
+    bossHud.classList.add('hidden');
+  }
+
+  if (state.bossCooldownTimer > 0) {
+    bossCooldownBanner.classList.remove('hidden');
+    bossCooldownTimerEl.textContent = state.bossCooldownTimer.toFixed(1);
+  } else {
+    bossCooldownBanner.classList.add('hidden');
+  }
 
   if (state.nukePeaceTimer > 0) {
     nukeBanner.classList.remove('hidden');
@@ -1792,8 +2002,53 @@ function render() {
     ctx.restore();
   }
 
-  // Off-screen item indicators
+  // Off-screen / Fog-obscured Boss Location Marker
   drawItemIndicators(toScreenX, toScreenY, viewW, viewH);
+  for (const z of state.zombies) {
+    if (!z.isBoss) continue;
+    const sx = toScreenX(z.x);
+    const sy = toScreenY(z.y);
+    const distToPlayer = Math.hypot(z.x - state.player.x, z.y - state.player.y);
+    // 보스가 시야 안개 바깥에 있거나 화면 밖에 있으면 항상 방향 & 거리 마커 표시
+    if (distToPlayer < state.visionOuter - 20 && sx >= 30 && sx <= viewW - 30 && sy >= 30 && sy <= viewH - 30) {
+      continue;
+    }
+    const margin = 44;
+    const angle = Math.atan2(sy - viewH / 2, sx - viewW / 2);
+    const ix = clamp(sx, margin, viewW - margin);
+    const iy = clamp(sy, margin + 54, viewH - margin - 54);
+    const pulse = 1 + Math.sin(state.elapsed * 8) * 0.1;
+
+    ctx.save();
+    ctx.translate(ix, iy);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = 'rgba(127, 29, 29, 0.94)';
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 19, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🧬', 0, -1);
+
+    ctx.font = 'bold 9px sans-serif';
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(`${Math.round(distToPlayer / 10)}m`, 0, 13);
+
+    ctx.rotate(angle);
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.moveTo(27, 0);
+    ctx.lineTo(19, -7);
+    ctx.lineTo(19, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Screen flash
   if (state.flashAlpha > 0) {
@@ -1881,6 +2136,47 @@ function drawZombie(z, sx, sy) {
   ctx.save();
   ctx.translate(Math.round(sx), Math.round(sy));
   ctx.imageSmoothingEnabled = false;
+
+  if (z.isBoss) {
+    // 징그러운 독성/핏빛 오라 + 꿈틀거리는 촉수들
+    const pulse = 1 + Math.sin(state.elapsed * 6) * 0.08;
+    const aura = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.65 * pulse);
+    aura.addColorStop(0, 'rgba(132, 204, 22, 0.28)');
+    aura.addColorStop(0.6, 'rgba(153, 27, 27, 0.25)');
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.65 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pixel Shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+    ctx.fillRect(-r * 0.9, r * 0.35, r * 1.8, r * 0.8);
+
+    ctx.rotate(angle + Math.sin(z.wobble * 0.6) * 0.08);
+
+    // 꿈틀거리는 6개의 기괴한 촉수 (픽셀 블록)
+    for (let t = 0; t < 6; t++) {
+      const baseA = ((t - 2.5) / 3) * 0.95;
+      const wriggle = Math.sin(state.elapsed * 8 + t * 1.7) * 0.22;
+      ctx.save();
+      ctx.rotate(baseA + wriggle);
+      ctx.fillStyle = flash ? '#ffffff' : (t % 2 === 0 ? '#7f1d1d' : '#db2777');
+      ctx.fillRect(r * 0.55, -4, r * 0.72, 8);
+      ctx.fillStyle = flash ? '#fef08a' : '#84cc16';
+      ctx.fillRect(r * 1.15, -3, 6, 6);
+      ctx.restore();
+    }
+
+    if (spr) {
+      const scale = 4.3;
+      const dw = spr.width * scale;
+      const dh = spr.height * scale;
+      ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
+    }
+    ctx.restore();
+    return;
+  }
 
   // Pixel Shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';

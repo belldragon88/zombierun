@@ -141,6 +141,90 @@ body {
   white-space: nowrap;
 }
 
+.boss-hud {
+  background: rgba(18, 10, 16, 0.9);
+  border: 2px solid #ef4444;
+  border-radius: 12px;
+  padding: 7px 14px;
+  min-width: 260px;
+  max-width: 86vw;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.45);
+}
+
+.boss-hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fca5a5;
+  margin-bottom: 5px;
+  gap: 10px;
+}
+
+.boss-bar-track {
+  width: 100%;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.boss-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #991b1b, #ef4444, #db2777);
+  transition: width 0.08s linear;
+}
+
+.boss-cooldown-banner {
+  background: linear-gradient(90deg, rgba(34, 197, 94, 0.92), rgba(16, 185, 129, 0.92));
+  color: #052e16;
+  font-weight: 900;
+  font-size: 14px;
+  padding: 7px 18px;
+  border-radius: 999px;
+  box-shadow: 0 0 20px rgba(74, 222, 128, 0.5);
+  white-space: nowrap;
+}
+
+.boss-alarm-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 90px rgba(239, 68, 68, 0.75);
+  animation: alarmFlash 0.55s infinite alternate ease-in-out;
+}
+
+.boss-alarm-text {
+  background: rgba(127, 29, 29, 0.92);
+  border: 2px solid #fca5a5;
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 12px 26px;
+  border-radius: 14px;
+  box-shadow: 0 0 32px rgba(239, 68, 68, 0.85);
+  text-align: center;
+  max-width: 90vw;
+}
+
+@keyframes alarmFlash {
+  0% {
+    box-shadow: inset 0 0 35px rgba(239, 68, 68, 0.25);
+    background: rgba(239, 68, 68, 0.02);
+  }
+  100% {
+    box-shadow: inset 0 0 110px rgba(239, 68, 68, 0.85);
+    background: rgba(239, 68, 68, 0.14);
+  }
+}
+
 .event-toast {
   background: rgba(17, 24, 39, 0.88);
   border: 1px solid rgba(56, 189, 248, 0.55);

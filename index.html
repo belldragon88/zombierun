@@ -9,6 +9,9 @@
 <body>
   <div id="game-container">
     <canvas id="gameCanvas"></canvas>
+    <div id="boss-alarm-overlay" class="boss-alarm-overlay hidden">
+      <div class="boss-alarm-text">🚨 WARNING! BOSS APPROACHING! 🚨</div>
+    </div>
 
     <!-- Top HUD -->
     <div id="hud" class="hidden">
@@ -33,6 +36,18 @@
       </div>
 
       <div class="hud-center">
+        <div id="boss-hud" class="boss-hud hidden">
+          <div class="boss-hud-top">
+            <span id="boss-title">🧬 MUTANT COLOSSUS</span>
+            <span id="boss-hp-text">2400 / 2400</span>
+          </div>
+          <div class="boss-bar-track">
+            <div id="boss-hp-bar" class="boss-bar-fill"></div>
+          </div>
+        </div>
+        <div id="boss-cooldown-banner" class="boss-cooldown-banner hidden">
+          🎉 보스 처치! 정비 시간: <span id="boss-cooldown-timer">15.0</span>s
+        </div>
         <div id="nuke-banner" class="nuke-banner hidden">
           ☢️ NUCLEAR PEACE — NO ZOMBIES: <span id="nuke-timer">30.0</span>s
         </div>
@@ -103,7 +118,7 @@
         <h1 class="game-title">ZOMBIE <span>RUN</span></h1>
         <p class="subtitle">
           조작은 오직 <strong>이동 방향</strong>뿐! 도보 상태에서는 좀비에게 <strong>한 번만 물려도 즉사</strong>합니다.<br />
-          건물 골목과 강 위 다리를 활용해 좀비 떼를 따돌리고, 1분 30초 최고 난이도까지 버텨보세요!
+          건물 골목과 강 위 다리를 활용해 좀비 떼를 따돌리고, 2분마다 등장하는 보스까지 처치해 보세요!
         </p>
 
         <div class="char-select-section">
