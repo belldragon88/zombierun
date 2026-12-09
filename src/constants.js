@@ -10,12 +10,12 @@ const NUKE_PEACE_DURATION = 30; // 핵폭탄 후 30초간 좀비 미출현
 const BOMB_BLAST_RADIUS = 340;
 const VEHICLE_DURATION = 30; // 탈것 탑승 제한시간 30초
 
-const BASE_VISION_INNER = 230;
-const BASE_VISION_OUTER = 340;
-const SCOPE_VISION_INNER = 440;
-const SCOPE_VISION_OUTER = 580;
-const SCOPE_DURATION = 25;
-const DRONE_DURATION = 25;
+const BASE_VISION_INNER = 285;
+const BASE_VISION_OUTER = 430;
+const SCOPE_VISION_INNER = 500;
+const SCOPE_VISION_OUTER = 660;
+const SCOPE_DURATION = 30;
+const DRONE_DURATION = 40;
 
 const WEAPONS = {
   machinegun: {

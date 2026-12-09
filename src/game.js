@@ -149,6 +149,7 @@ initCharacterSelect();
 function createInitialState() {
   return {
     elapsed: 0,
+    difficultyTime: 0,
     score: 0,
     kills: 0,
     level: 1,
@@ -167,7 +168,7 @@ function createInitialState() {
     visionInner: BASE_VISION_INNER,
     visionOuter: BASE_VISION_OUTER,
     zombieSpawnTimer: 0.4,
-    itemSpawnTimer: 12.0,
+    itemSpawnTimer: 4.5,
 
     drone: {
       active: false,
@@ -372,6 +373,7 @@ const PICKUP_POOL = [
   { kind: 'support', sub: 'scope', weight: 15, icon: '🔭', label: '망원경', color: '#4ade80' },
   { kind: 'special', sub: 'bomb', weight: 14, icon: '💣', label: '폭탄', color: '#f87171' },
   { kind: 'special', sub: 'nuke', weight: 2, icon: '☢️', label: '핵폭탄', color: '#fde047' },
+  { kind: 'special', sub: 'cooldown', weight: 15, icon: '❄️', label: '난이도 다운', color: '#67e8f9' },
   { kind: 'repair', sub: 'repair', weight: 12, icon: '🔧', label: '수리 키트', color: '#4ade80' },
 ];
 
@@ -423,7 +425,7 @@ function spawnPickup(nearEscape = false) {
 }
 
 function spawnInitialItems() {
-  // 시작 시 아이템 없음 (생존 중 희귀하게 등장)
+  spawnPickup(true);
 }
 
 // Zombie Spawning with Escape Corridor Guarantee
@@ -817,6 +819,13 @@ function collectPickup(item) {
       triggerBomb();
     } else if (item.sub === 'nuke') {
       triggerNuke();
+    } else if (item.sub === 'cooldown') {
+      state.difficultyTime = Math.max(0, state.difficultyTime - 20);
+      state.difficultyRatio = clamp(state.difficultyTime / MAX_DIFFICULTY_TIME, 0, 1);
+      state.level = Math.max(1, Math.min(MAX_DIFFICULTY_LEVEL, 1 + Math.floor(state.difficultyTime / DIFFICULTY_STEP_SECONDS)));
+      sound.playPickup('heal');
+      addFloatingText(p.x, p.y - 28, `❄️ 난이도 DOWN! (LV.${state.level})`, '#67e8f9');
+      showToast(`❄️ 위협 레벨 감소! 현재 난이도 LV.${state.level}`, 2.4);
     }
   }
 }
@@ -827,10 +836,11 @@ function update(dt) {
 
   // 1. Time Attack & Difficulty Progression (Steps every 10s, Caps at 90s)
   state.elapsed += dt;
-  state.difficultyRatio = clamp(state.elapsed / MAX_DIFFICULTY_TIME, 0, 1);
+  state.difficultyTime = Math.min(MAX_DIFFICULTY_TIME, state.difficultyTime + dt);
+  state.difficultyRatio = clamp(state.difficultyTime / MAX_DIFFICULTY_TIME, 0, 1);
   const nextLevel = Math.min(
     MAX_DIFFICULTY_LEVEL,
-    1 + Math.floor(state.elapsed / DIFFICULTY_STEP_SECONDS)
+    1 + Math.floor(state.difficultyTime / DIFFICULTY_STEP_SECONDS)
   );
   if (nextLevel > state.level) {
     state.level = nextLevel;
@@ -1004,20 +1014,20 @@ function update(dt) {
     const a = state.allies[i];
     if (a.muzzleFlashTimer > 0) a.muzzleFlashTimer -= dt;
 
-    // 플레이어 뒤쪽 부채꼴 대형으로 따라다님
+    // 플레이어 주변 가까운 대열로 따라다님
     const formAngle = p.moveAngle + Math.PI + (i - (state.allies.length - 1) / 2) * 0.65;
-    const formDist = 38 + Math.floor(i / 3) * 26;
+    const formDist = 30 + Math.floor(i / 3) * 20;
     const targetX = p.x + Math.cos(formAngle) * formDist;
     const targetY = p.y + Math.sin(formAngle) * formDist;
     const dx = targetX - a.x;
     const dy = targetY - a.y;
     const dist = Math.hypot(dx, dy);
 
-    if (dist > 450) {
-      // 너무 멀어지면 플레이어 근처로 복귀
+    if (dist > 200) {
+      // 안개 밖으로 밀려나지 않게 즉시 복귀
       a.x = targetX;
       a.y = targetY;
-    } else if (dist > 6) {
+    } else if (dist > 5) {
       const spd = Math.min(dist * 5.5, PLAYER_BASE_SPEED * (p.vehicle ? p.vehicle.speedMult : 1.05));
       a.x += (dx / dist) * spd * dt;
       a.y += (dy / dist) * spd * dt;
@@ -1088,13 +1098,13 @@ function update(dt) {
     }
   }
 
-  // 5. Item Spawning & Pickup (Very low frequency)
+  // 5. Item Spawning & Pickup (Improved frequency)
   state.itemSpawnTimer -= dt;
   if (state.itemSpawnTimer <= 0) {
-    if (state.pickups.length < 2) {
+    if (state.pickups.length < 4) {
       spawnPickup(Math.random() < 0.65);
     }
-    state.itemSpawnTimer = randRange(18.0, 25.0);
+    state.itemSpawnTimer = randRange(7.5, 12.0);
   }
 
   for (let i = state.pickups.length - 1; i >= 0; i--) {
@@ -1766,13 +1776,24 @@ function render() {
 
 function drawAlly(al, sx, sy) {
   const spr = getPixelSprite('ally');
+  const rx = Math.round(sx);
+  const ry = Math.round(sy);
+
   ctx.save();
-  ctx.translate(Math.round(sx), Math.round(sy));
+  ctx.translate(rx, ry);
   ctx.imageSmoothingEnabled = false;
+
+  // 밝은 아군 식별 링 (어둠 속에서도 동료 위치가 한눈에 보이도록)
+  ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 16, 0, Math.PI * 2);
+  ctx.stroke();
 
   ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
   ctx.fillRect(-10, 4, 20, 8);
 
+  ctx.save();
   ctx.rotate(al.aimAngle);
   // 권총
   ctx.fillStyle = '#cbd5e1';
@@ -1787,6 +1808,12 @@ function drawAlly(al, sx, sy) {
     const dh = spr.height * scale;
     ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
   }
+  ctx.restore();
+
+  // 머리 위 작은 아군 표시 점
+  ctx.fillStyle = '#4ade80';
+  ctx.fillRect(-3, -22, 6, 4);
+
   ctx.restore();
 }
 
