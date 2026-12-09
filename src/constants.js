@@ -2,8 +2,8 @@ const PLAYER_BASE_SPEED = 175;
 const PLAYER_MAX_HP = 1;
 const PLAYER_RADIUS = 16;
 
-const MAX_DIFFICULTY_TIME = 135; // 15초 * 9단계 = 2분 15초 도달 시 최고 난이도 고정
-const DIFFICULTY_STEP_SECONDS = 15; // 15초 단위로 난이도 상승
+const MAX_DIFFICULTY_TIME = 180; // 20초 * 9단계 = 3분 도달 시 최고 난이도 고정
+const DIFFICULTY_STEP_SECONDS = 20; // 20초 단위로 난이도 상승
 const MAX_DIFFICULTY_LEVEL = 10;
 
 const NUKE_PEACE_DURATION = 30; // 핵폭탄 후 30초간 좀비 미출현
