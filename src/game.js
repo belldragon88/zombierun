@@ -40,6 +40,33 @@ const finalKillsEl = document.getElementById('final-kills');
 const finalScoreEl = document.getElementById('final-score');
 const finalLevelEl = document.getElementById('final-level');
 const newRecordBadge = document.getElementById('new-record-badge');
+const gameoverQuoteEl = document.getElementById('gameover-quote');
+const killNormalEl = document.getElementById('kill-normal');
+const killRunnerEl = document.getElementById('kill-runner');
+const killBruteEl = document.getElementById('kill-brute');
+
+const GAMEOVER_QUOTES = [
+  '“나는 생각한다, 고로 도망친다.” — 데카르트 (물리기 3초 전)',
+  '“좀비가 나를 죽이지 못하면, 내 발이 느린 탓이다.” — 니체',
+  '“왔노라, 보았노라, 물렸노라.” — 율리우스 카이사르',
+  '“인생은 B(Birth)와 D(Death) 사이의 R(Run)이다.” — 사르트르',
+  '“천재는 1%의 영감과 99%의 전력질주로 이루어진다.” — 에디슨',
+  '“내 사전에 포기는 없다… 대신 다시 달리기 버튼은 있다.” — 나폴레옹',
+  '“일찍 일어나는 좀비가 늦게 뛰는 생존자를 먹는다.” — 아포칼립스 속담',
+  '“총알은 거들 뿐, 중요한 건 무빙이었다.” — 슬램덩크 패러디',
+  '“뛰어라, 아무도 너를 안 물 것처럼.” — 시인 류시화 패러디',
+  '“동료는 위대하다. 내 대신 물려주니까.” — 생존학 개론',
+  '“달리는 자에게 복이 있나니, 탱크가 곧 그의 것이요.” — 탈것의 서',
+  '“물릴 줄 알았다면 샷건을 더 가까이서 쏠 걸 그랬다.” — 후회의 철학',
+  '“그래도 이 정도면 좀비들 식사로는 훌륭했다.” — 미슐랭 좀비 가이드',
+  '“네가 안개를 오래 들여다보면, 안개 속 좀비도 너를 문다.” — 니체',
+  '“오늘 쏠 총알을 내일로 미루지 마라… 어차피 자동이니까.” — 프랭클린',
+  '“지구는 둥글지만 맵은 3200픽셀에서 끝난다.” — 갈릴레오',
+  '“고양이는 발이 4개인데 왜 한 방에 죽을까.” — 치즈냥이 협회',
+  '“핵폭탄 30초 평화, 그 후엔 지옥의 배달이 시작된다.” — 핵물리학자',
+  '“그대, 왜 그 골목으로 들어갔는가.” — 소크라테스',
+  '“다시 시작 버튼을 누르는 자만이 진정한 생존자다.” — 아케이드 성전',
+];
 
 const btnStart = document.getElementById('btn-start');
 const btnRetry = document.getElementById('btn-retry');
@@ -146,6 +173,7 @@ function createInitialState() {
     difficultyTime: 0,
     score: 0,
     kills: 0,
+    killsByType: { normal: 0, runner: 0, brute: 0 },
     level: 1,
     difficultyRatio: 0,
     camX: 0,
@@ -348,6 +376,11 @@ function triggerGameOver() {
   finalScoreEl.textContent = state.score.toLocaleString();
   finalLevelEl.textContent = state.level >= MAX_DIFFICULTY_LEVEL ? `LV.${state.level} MAX` : `LV.${state.level}`;
 
+  gameoverQuoteEl.textContent = GAMEOVER_QUOTES[Math.floor(Math.random() * GAMEOVER_QUOTES.length)];
+  killNormalEl.textContent = state.killsByType.normal.toLocaleString();
+  killRunnerEl.textContent = state.killsByType.runner.toLocaleString();
+  killBruteEl.textContent = state.killsByType.brute.toLocaleString();
+
   const { isNew } = saveBest(state.elapsed, state.score);
   newRecordBadge.classList.toggle('hidden', !isNew);
   updateBestDisplays();
@@ -474,7 +507,7 @@ function spawnZombie() {
     if (!valid) continue;
 
     const hpMult = 1 + state.difficultyRatio * 0.95;
-    const speedMult = 1 + state.difficultyRatio * 0.38;
+    const speedMult = 1 + state.difficultyRatio * 0.28;
 
     state.zombies.push({
       x: zx,
@@ -566,6 +599,9 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false) {
 
   if (z.hp <= 0) {
     state.kills += 1;
+    if (state.killsByType[z.typeId] !== undefined) {
+      state.killsByType[z.typeId] += 1;
+    }
     state.score += z.score;
     if (!silent) sound.playKill();
 

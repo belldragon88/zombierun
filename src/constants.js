@@ -1,4 +1,4 @@
-const PLAYER_BASE_SPEED = 235;
+const PLAYER_BASE_SPEED = 175;
 const PLAYER_MAX_HP = 1;
 const PLAYER_RADIUS = 16;
 
@@ -157,7 +157,7 @@ const ZOMBIE_TYPES = {
     id: 'normal',
     radius: 15,
     hp: 38,
-    speed: 108,
+    speed: 76,
     damage: 12,
     score: 10,
     color: '#4ade80',
@@ -167,7 +167,7 @@ const ZOMBIE_TYPES = {
     id: 'runner',
     radius: 13,
     hp: 26,
-    speed: 162,
+    speed: 115,
     damage: 10,
     score: 18,
     color: '#facc15',
@@ -177,7 +177,7 @@ const ZOMBIE_TYPES = {
     id: 'brute',
     radius: 22,
     hp: 125,
-    speed: 78,
+    speed: 56,
     damage: 22,
     score: 35,
     color: '#f87171',

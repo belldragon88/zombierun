@@ -168,6 +168,7 @@
       <div class="modal-card">
         <div class="arcade-tag danger">YOU WERE OVERRUN</div>
         <h2 class="gameover-title">GAME OVER</h2>
+        <div id="gameover-quote" class="gameover-quote"></div>
         <div class="result-grid">
           <div class="result-box">
             <span class="label">생존 시간</span>
@@ -184,6 +185,20 @@
           <div class="result-box">
             <span class="label">도달 난이도</span>
             <span id="final-level" class="big-val">LV.1</span>
+          </div>
+        </div>
+        <div class="kill-breakdown">
+          <div class="kill-chip normal">
+            <span class="k-label">🧟 일반 좀비</span>
+            <span id="kill-normal" class="k-val">0</span>
+          </div>
+          <div class="kill-chip runner">
+            <span class="k-label">⚡ 러너 좀비</span>
+            <span id="kill-runner" class="k-val">0</span>
+          </div>
+          <div class="kill-chip brute">
+            <span class="k-label">💪 브루트 좀비</span>
+            <span id="kill-brute" class="k-val">0</span>
           </div>
         </div>
         <div id="new-record-badge" class="new-record hidden">🎉 NEW BEST RECORD!</div>

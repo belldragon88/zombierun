@@ -350,8 +350,52 @@ body {
   font-size: 40px;
   font-weight: 900;
   color: #f87171;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
+
+.gameover-quote {
+  background: rgba(250, 204, 21, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.28);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #fef08a;
+  font-style: italic;
+}
+
+.kill-breakdown {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.kill-chip {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kill-chip .k-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.kill-chip .k-val {
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.kill-chip.normal .k-val { color: #4ade80; }
+.kill-chip.runner .k-val { color: #facc15; }
+.kill-chip.brute .k-val { color: #f87171; }
 
 .subtitle {
   font-size: 14px;
