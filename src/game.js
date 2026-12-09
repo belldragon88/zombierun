@@ -18,26 +18,20 @@ const nukeBanner = document.getElementById('nuke-banner');
 const nukeTimerEl = document.getElementById('nuke-timer');
 const eventToast = document.getElementById('event-toast');
 
+const hpPill = document.getElementById('hp-pill');
 const hudHpText = document.getElementById('hud-hp-text');
-const hudHpBar = document.getElementById('hud-hp-bar');
+const weaponPill = document.getElementById('weapon-pill');
 const hudWeaponIcon = document.getElementById('hud-weapon-icon');
-const hudWeaponName = document.getElementById('hud-weapon-name');
 const hudWeaponTimer = document.getElementById('hud-weapon-timer');
-const hudWeaponBar = document.getElementById('hud-weapon-bar');
 const vehiclePill = document.getElementById('vehicle-pill');
 const hudVehicleIcon = document.getElementById('hud-vehicle-icon');
-const hudVehicleName = document.getElementById('hud-vehicle-name');
 const hudVehicleHp = document.getElementById('hud-vehicle-hp');
-const hudVehicleBar = document.getElementById('hud-vehicle-bar');
 const dronePill = document.getElementById('drone-pill');
 const hudDroneTimer = document.getElementById('hud-drone-timer');
-const hudDroneBar = document.getElementById('hud-drone-bar');
 const scopePill = document.getElementById('scope-pill');
 const hudScopeTimer = document.getElementById('hud-scope-timer');
-const hudScopeBar = document.getElementById('hud-scope-bar');
 const allyPill = document.getElementById('ally-pill');
 const hudAllyCount = document.getElementById('hud-ally-count');
-const hudAllyBar = document.getElementById('hud-ally-bar');
 
 const startBestEl = document.getElementById('start-best');
 const gameoverBestEl = document.getElementById('gameover-best');
@@ -1402,30 +1396,32 @@ function updateHUD() {
   }
 
   if (p.vehicle) {
-    hudHpText.textContent = 'PROTECTED (탑승중)';
-    hudHpBar.style.width = '100%';
+    hudHpText.textContent = 'SAFE';
+    hpPill.style.setProperty('--pct', 100);
+    hpPill.style.setProperty('--ring-color', '#4ade80');
   } else if (state.allies.length > 0) {
-    hudHpText.textContent = `1 + 동료 ${state.allies.length}명`;
-    hudHpBar.style.width = '100%';
+    hudHpText.textContent = `+${state.allies.length}`;
+    hpPill.style.setProperty('--pct', 100);
+    hpPill.style.setProperty('--ring-color', '#4ade80');
   } else {
-    hudHpText.textContent = p.hp > 0 ? '1 HIT (즉사)' : 'DEAD';
-    hudHpBar.style.width = p.hp > 0 ? '100%' : '0%';
+    hudHpText.textContent = p.hp > 0 ? '1HIT' : 'DEAD';
+    hpPill.style.setProperty('--pct', p.hp > 0 ? 100 : 0);
+    hpPill.style.setProperty('--ring-color', '#ef4444');
   }
 
   hudWeaponIcon.textContent = p.weapon.icon;
-  hudWeaponName.textContent = p.weapon.name;
   if (p.weapon.id === 'machinegun') {
     hudWeaponTimer.textContent = '∞';
-    hudWeaponBar.style.width = '100%';
+    weaponPill.style.setProperty('--pct', 100);
   } else {
-    hudWeaponTimer.textContent = `${p.weaponTimer.toFixed(1)}s`;
-    hudWeaponBar.style.width = `${clamp((p.weaponTimer / p.weapon.duration) * 100, 0, 100)}%`;
+    hudWeaponTimer.textContent = `${Math.ceil(p.weaponTimer)}s`;
+    weaponPill.style.setProperty('--pct', clamp((p.weaponTimer / p.weapon.duration) * 100, 0, 100));
   }
 
   if (state.allies.length > 0) {
     allyPill.classList.remove('hidden');
     hudAllyCount.textContent = `${state.allies.length}명`;
-    hudAllyBar.style.width = `${clamp((state.allies.length / 6) * 100, 0, 100)}%`;
+    allyPill.style.setProperty('--pct', clamp((state.allies.length / 6) * 100, 0, 100));
   } else {
     allyPill.classList.add('hidden');
   }
@@ -1433,27 +1429,26 @@ function updateHUD() {
   if (p.vehicle) {
     vehiclePill.classList.remove('hidden');
     hudVehicleIcon.textContent = p.vehicle.icon;
-    hudVehicleName.textContent = p.vehicle.name;
     const hpPct = clamp((p.vehicleHp / p.vehicle.maxHp) * 100, 0, 100);
     const timePct = clamp((p.vehicleTimer / VEHICLE_DURATION) * 100, 0, 100);
-    hudVehicleHp.textContent = `${Math.max(0, p.vehicleTimer).toFixed(1)}s · ${Math.ceil(hpPct)}%`;
-    hudVehicleBar.style.width = `${Math.min(hpPct, timePct)}%`;
+    hudVehicleHp.textContent = `${Math.max(0, Math.ceil(p.vehicleTimer))}s`;
+    vehiclePill.style.setProperty('--pct', Math.min(hpPct, timePct));
   } else {
     vehiclePill.classList.add('hidden');
   }
 
   if (state.drone.active) {
     dronePill.classList.remove('hidden');
-    hudDroneTimer.textContent = `${state.drone.timer.toFixed(1)}s`;
-    hudDroneBar.style.width = `${clamp((state.drone.timer / DRONE_DURATION) * 100, 0, 100)}%`;
+    hudDroneTimer.textContent = `${Math.ceil(state.drone.timer)}s`;
+    dronePill.style.setProperty('--pct', clamp((state.drone.timer / DRONE_DURATION) * 100, 0, 100));
   } else {
     dronePill.classList.add('hidden');
   }
 
   if (state.scopeTimer > 0) {
     scopePill.classList.remove('hidden');
-    hudScopeTimer.textContent = `${state.scopeTimer.toFixed(1)}s`;
-    hudScopeBar.style.width = `${clamp((state.scopeTimer / SCOPE_DURATION) * 100, 0, 100)}%`;
+    hudScopeTimer.textContent = `${Math.ceil(state.scopeTimer)}s`;
+    scopePill.style.setProperty('--pct', clamp((state.scopeTimer / SCOPE_DURATION) * 100, 0, 100));
   } else {
     scopePill.classList.add('hidden');
   }

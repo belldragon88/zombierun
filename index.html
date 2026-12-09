@@ -45,83 +45,53 @@
       </div>
     </div>
 
-    <!-- Bottom Status HUD -->
+    <!-- Bottom Status HUD (Compact Circular Gauges) -->
     <div id="status-hud" class="hidden">
-      <div class="status-pill hp-pill">
-        <span class="pill-icon">❤️</span>
-        <div class="pill-info">
-          <div class="pill-top">
-            <span>SURVIVAL</span>
-            <span id="hud-hp-text">1 HIT (즉사)</span>
-          </div>
-          <div class="progress-track">
-            <div id="hud-hp-bar" class="progress-fill hp-fill"></div>
-          </div>
+      <div id="hp-pill" class="radial-badge" style="--pct: 100; --ring-color: #ef4444;" title="생존 상태">
+        <div class="radial-ring"></div>
+        <div class="radial-inner">
+          <span class="radial-icon">❤️</span>
+          <span id="hud-hp-text" class="radial-sub">1HIT</span>
         </div>
       </div>
 
-      <div class="status-pill weapon-pill">
-        <span id="hud-weapon-icon" class="pill-icon">🔫</span>
-        <div class="pill-info">
-          <div class="pill-top">
-            <span id="hud-weapon-name">기본 기관총</span>
-            <span id="hud-weapon-timer">∞</span>
-          </div>
-          <div class="progress-track">
-            <div id="hud-weapon-bar" class="progress-fill weapon-fill"></div>
-          </div>
+      <div id="weapon-pill" class="radial-badge" style="--pct: 100; --ring-color: #38bdf8;" title="장착 무기">
+        <div class="radial-ring"></div>
+        <div class="radial-inner">
+          <span id="hud-weapon-icon" class="radial-icon">🔫</span>
+          <span id="hud-weapon-timer" class="radial-sub">∞</span>
         </div>
       </div>
 
-      <div id="vehicle-pill" class="status-pill vehicle-pill hidden">
-        <span id="hud-vehicle-icon" class="pill-icon">🚗</span>
-        <div class="pill-info">
-          <div class="pill-top">
-            <span id="hud-vehicle-name">자동차</span>
-            <span id="hud-vehicle-hp">30.0s</span>
-          </div>
-          <div class="progress-track">
-            <div id="hud-vehicle-bar" class="progress-fill vehicle-fill"></div>
-          </div>
+      <div id="vehicle-pill" class="radial-badge hidden" style="--pct: 100; --ring-color: #fbbf24;" title="탑승 탈것">
+        <div class="radial-ring"></div>
+        <div class="radial-inner">
+          <span id="hud-vehicle-icon" class="radial-icon">🚗</span>
+          <span id="hud-vehicle-hp" class="radial-sub">30s</span>
         </div>
       </div>
 
-      <div id="drone-pill" class="status-pill hidden">
-        <span class="pill-icon">🛸</span>
-        <div class="pill-info">
-          <div class="pill-top">
-            <span>전투 드론</span>
-            <span id="hud-drone-timer">25.0s</span>
-          </div>
-          <div class="progress-track">
-            <div id="hud-drone-bar" class="progress-fill weapon-fill"></div>
-          </div>
+      <div id="drone-pill" class="radial-badge hidden" style="--pct: 100; --ring-color: #22d3ee;" title="전투 드론">
+        <div class="radial-ring"></div>
+        <div class="radial-inner">
+          <span class="radial-icon">🛸</span>
+          <span id="hud-drone-timer" class="radial-sub">40s</span>
         </div>
       </div>
 
-      <div id="ally-pill" class="status-pill hidden">
-        <span class="pill-icon">🤝</span>
-        <div class="pill-info">
-          <div class="pill-top">
-            <span>생존자 동료</span>
-            <span id="hud-ally-count">0명</span>
-          </div>
-          <div class="progress-track">
-            <div id="hud-ally-bar" class="progress-fill hp-fill"></div>
-          </div>
+      <div id="ally-pill" class="radial-badge hidden" style="--pct: 100; --ring-color: #4ade80;" title="생존자 동료">
+        <div class="radial-ring"></div>
+        <div class="radial-inner">
+          <span class="radial-icon">🤝</span>
+          <span id="hud-ally-count" class="radial-sub">0</span>
         </div>
       </div>
 
-      <div id="scope-pill" class="status-pill hidden">
-        <span class="pill-icon">🔭</span>
-        <div class="pill-info">
-          <div class="pill-top">
-            <span>망원경 시야</span>
-            <span id="hud-scope-timer">25.0s</span>
-          </div>
-          <div class="progress-track">
-            <div id="hud-scope-bar" class="progress-fill hp-fill"></div>
-          </div>
+      <div id="scope-pill" class="radial-badge hidden" style="--pct: 100; --ring-color: #a3e635;" title="망원경 시야">
+        <div class="radial-ring"></div>
+        <div class="radial-inner">
+          <span class="radial-icon">🔭</span>
+          <span id="hud-scope-timer" class="radial-sub">30s</span>
         </div>
       </div>
     </div>
