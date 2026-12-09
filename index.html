@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZOMBIE RUN — Top-Down Arcade Survival</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-left">
+        <div class="stat-card time-card">
+          <span class="label">SURVIVAL TIME</span>
+          <span id="hud-time" class="value">00:00.0</span>
+        </div>
+        <div class="stat-card">
+          <span class="label">KILLS / SCORE</span>
+          <span id="hud-score" class="value">0 / 0</span>
+        </div>
+        <div class="stat-card difficulty-card">
+          <div class="diff-header">
+            <span class="label">THREAT LEVEL</span>
+            <span id="hud-level" class="diff-badge">LV.1</span>
+          </div>
+          <div class="progress-track">
+            <div id="hud-diff-bar" class="progress-fill diff-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="nuke-banner" class="nuke-banner hidden">
+          ☢️ NUCLEAR PEACE — NO ZOMBIES: <span id="nuke-timer">30.0</span>s
+        </div>
+        <div id="event-toast" class="event-toast hidden"></div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-mute" class="icon-btn" title="사운드 켜기/끄기 (M)">🔊</button>
+        <button id="btn-pause" class="icon-btn" title="일시정지 (P / ESC)">⏸️</button>
+      </div>
+    </div>
+
+    <!-- Bottom Status HUD -->
+    <div id="status-hud" class="hidden">
+      <div class="status-pill hp-pill">
+        <span class="pill-icon">❤️</span>
+        <div class="pill-info">
+          <div class="pill-top">
+            <span>SURVIVAL</span>
+            <span id="hud-hp-text">1 HIT (즉사)</span>
+          </div>
+          <div class="progress-track">
+            <div id="hud-hp-bar" class="progress-fill hp-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-pill weapon-pill">
+        <span id="hud-weapon-icon" class="pill-icon">🔫</span>
+        <div class="pill-info">
+          <div class="pill-top">
+            <span id="hud-weapon-name">기본 권총</span>
+            <span id="hud-weapon-timer">∞</span>
+          </div>
+          <div class="progress-track">
+            <div id="hud-weapon-bar" class="progress-fill weapon-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="vehicle-pill" class="status-pill vehicle-pill hidden">
+        <span id="hud-vehicle-icon" class="pill-icon">🚗</span>
+        <div class="pill-info">
+          <div class="pill-top">
+            <span id="hud-vehicle-name">자동차</span>
+            <span id="hud-vehicle-hp">100%</span>
+          </div>
+          <div class="progress-track">
+            <div id="hud-vehicle-bar" class="progress-fill vehicle-fill"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="start-screen" class="overlay">
+      <div class="modal-card">
+        <div class="arcade-tag">TOP-DOWN ENDLESS SURVIVAL</div>
+        <h1 class="game-title">ZOMBIE <span>RUN</span></h1>
+        <p class="subtitle">
+          조작은 오직 <strong>이동 방향</strong>뿐! 도보 상태에서는 좀비에게 <strong>한 번만 물려도 즉사</strong>합니다.<br />
+          건물 골목과 강 위 다리를 활용해 좀비 떼를 따돌리고, 1분 30초 최고 난이도까지 버텨보세요!
+        </p>
+
+        <div class="char-select-section">
+          <div class="char-select-label">CHARACTER SELECT</div>
+          <div class="char-grid" id="char-grid">
+            <button type="button" class="char-card selected" data-char="male">
+              <canvas class="char-preview" data-char="male" width="64" height="64"></canvas>
+              <div class="char-name">택티컬 가이</div>
+              <div class="char-tag">남자 생존자</div>
+            </button>
+            <button type="button" class="char-card" data-char="female">
+              <canvas class="char-preview" data-char="female" width="64" height="64"></canvas>
+              <div class="char-name">스카우트 걸</div>
+              <div class="char-tag">여자 정찰병</div>
+            </button>
+            <button type="button" class="char-card" data-char="cat">
+              <canvas class="char-preview" data-char="cat" width="64" height="64"></canvas>
+              <div class="char-name">전투 고양이</div>
+              <div class="char-tag">치즈냥이</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="guide-grid">
+          <div class="guide-item">
+            <div class="guide-title">🎮 조작법</div>
+            <div class="guide-desc"><strong>WASD</strong> 또는 <strong>방향키</strong>로 이동만 하세요.<br />(모바일/터치는 화면 드래그 지원)</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-title">🔫 무기</div>
+            <div class="guide-desc">샷건 · 화염방사기 · 기관총<br />획득 시 일정 시간 화력 폭주!</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-title">🐎 탈것</div>
+            <div class="guide-desc">말 · 자동차 · 탱크<br />속도 증가 &amp; 좀비 뭉개기!</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-title">💣 특수무기</div>
+            <div class="guide-desc">폭탄(주변 초토화)<br />핵폭탄(대폭발 + <strong>30초간 좀비 0</strong>)</div>
+          </div>
+        </div>
+
+        <div class="best-record" id="start-best">🏆 최고 생존 기록: 00:00.0 (0점)</div>
+        <button id="btn-start" class="primary-btn">게임 시작 (ENTER / SPACE)</button>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-screen" class="overlay hidden">
+      <div class="modal-card compact">
+        <h2>일시정지</h2>
+        <p class="subtitle">잠시 숨을 고르세요. 좀비들은 기다려 줍니다.</p>
+        <div class="btn-row">
+          <button id="btn-resume" class="primary-btn">계속하기 (P)</button>
+          <button id="btn-restart-pause" class="secondary-btn">처음부터</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="modal-card">
+        <div class="arcade-tag danger">YOU WERE OVERRUN</div>
+        <h2 class="gameover-title">GAME OVER</h2>
+        <div class="result-grid">
+          <div class="result-box">
+            <span class="label">생존 시간</span>
+            <span id="final-time" class="big-val">00:00.0</span>
+          </div>
+          <div class="result-box">
+            <span class="label">처치한 좀비</span>
+            <span id="final-kills" class="big-val">0</span>
+          </div>
+          <div class="result-box">
+            <span class="label">최종 점수</span>
+            <span id="final-score" class="big-val">0</span>
+          </div>
+          <div class="result-box">
+            <span class="label">도달 난이도</span>
+            <span id="final-level" class="big-val">LV.1</span>
+          </div>
+        </div>
+        <div id="new-record-badge" class="new-record hidden">🎉 NEW BEST RECORD!</div>
+        <div class="best-record" id="gameover-best">🏆 최고 생존 기록: 00:00.0 (0점)</div>
+        <button id="btn-retry" class="primary-btn">다시 달리기 (ENTER / SPACE)</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/constants.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/sprites.js"></script>
+  <script src="src/map.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>

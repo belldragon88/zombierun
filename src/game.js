@@ -1,0 +1,1605 @@
+const STORAGE_KEY = 'zombie_run_best_v1';
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// UI Elements
+const startScreen = document.getElementById('start-screen');
+const pauseScreen = document.getElementById('pause-screen');
+const gameoverScreen = document.getElementById('gameover-screen');
+const hud = document.getElementById('hud');
+const statusHud = document.getElementById('status-hud');
+
+const hudTime = document.getElementById('hud-time');
+const hudScore = document.getElementById('hud-score');
+const hudLevel = document.getElementById('hud-level');
+const hudDiffBar = document.getElementById('hud-diff-bar');
+const nukeBanner = document.getElementById('nuke-banner');
+const nukeTimerEl = document.getElementById('nuke-timer');
+const eventToast = document.getElementById('event-toast');
+
+const hudHpText = document.getElementById('hud-hp-text');
+const hudHpBar = document.getElementById('hud-hp-bar');
+const hudWeaponIcon = document.getElementById('hud-weapon-icon');
+const hudWeaponName = document.getElementById('hud-weapon-name');
+const hudWeaponTimer = document.getElementById('hud-weapon-timer');
+const hudWeaponBar = document.getElementById('hud-weapon-bar');
+const vehiclePill = document.getElementById('vehicle-pill');
+const hudVehicleIcon = document.getElementById('hud-vehicle-icon');
+const hudVehicleName = document.getElementById('hud-vehicle-name');
+const hudVehicleHp = document.getElementById('hud-vehicle-hp');
+const hudVehicleBar = document.getElementById('hud-vehicle-bar');
+
+const startBestEl = document.getElementById('start-best');
+const gameoverBestEl = document.getElementById('gameover-best');
+const finalTimeEl = document.getElementById('final-time');
+const finalKillsEl = document.getElementById('final-kills');
+const finalScoreEl = document.getElementById('final-score');
+const finalLevelEl = document.getElementById('final-level');
+const newRecordBadge = document.getElementById('new-record-badge');
+
+const btnStart = document.getElementById('btn-start');
+const btnRetry = document.getElementById('btn-retry');
+const btnResume = document.getElementById('btn-resume');
+const btnRestartPause = document.getElementById('btn-restart-pause');
+const btnMute = document.getElementById('btn-mute');
+const btnPause = document.getElementById('btn-pause');
+
+// Helpers
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function randRange(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function normalizeAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const d = Math.floor((sec * 10) % 10);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
+}
+
+function loadBest() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return { time: 0, score: 0 };
+}
+
+function saveBest(time, score) {
+  const prev = loadBest();
+  let isNew = false;
+  const next = { ...prev };
+  if (time > prev.time || score > prev.score) {
+    if (time > prev.time) next.time = time;
+    if (score > prev.score) next.score = score;
+    isNew = true;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  }
+  return { best: next, isNew };
+}
+
+function updateBestDisplays() {
+  const best = loadBest();
+  const txt = `🏆 최고 생존 기록: ${formatTime(best.time)} (${best.score.toLocaleString()}점)`;
+  startBestEl.textContent = txt;
+  gameoverBestEl.textContent = txt;
+}
+
+// Game State
+const keys = new Set();
+let touchControl = { active: false, startX: 0, startY: 0, dx: 0, dy: 0 };
+
+let gameState = 'start'; // 'start' | 'playing' | 'paused' | 'gameover'
+let selectedCharacter = 'male';
+let lastFrameTime = 0;
+
+let state = null;
+
+function initCharacterSelect() {
+  const cards = document.querySelectorAll('.char-card');
+  const previews = document.querySelectorAll('.char-preview');
+
+  previews.forEach((cv) => {
+    const cid = cv.dataset.char;
+    const spr = getPixelSprite(cid);
+    if (!spr) return;
+    const cctx = cv.getContext('2d');
+    cctx.imageSmoothingEnabled = false;
+    cctx.clearRect(0, 0, cv.width, cv.height);
+    // 위쪽을 바라보게 살짝 회전(-35도)해서 미리보기 표시
+    cctx.save();
+    cctx.translate(cv.width / 2, cv.height / 2);
+    cctx.rotate(-0.45);
+    const scale = 3.2;
+    cctx.drawImage(spr, (-spr.width * scale) / 2, (-spr.height * scale) / 2, spr.width * scale, spr.height * scale);
+    cctx.restore();
+  });
+
+  cards.forEach((card) => {
+    card.addEventListener('click', () => {
+      selectedCharacter = card.dataset.char;
+      cards.forEach((c) => c.classList.toggle('selected', c === card));
+    });
+  });
+}
+
+initCharacterSelect();
+
+function createInitialState() {
+  return {
+    elapsed: 0,
+    score: 0,
+    kills: 0,
+    level: 1,
+    difficultyRatio: 0,
+    camX: 0,
+    camY: 0,
+    shakeTime: 0,
+    shakePower: 0,
+    flashAlpha: 0,
+    flashColor: '#ffffff',
+    toastText: '',
+    toastTimer: 0,
+
+    nukePeaceTimer: 0,
+    zombieSpawnTimer: 0.4,
+    itemSpawnTimer: 12.0,
+
+    player: {
+      x: 0,
+      y: 0,
+      radius: PLAYER_RADIUS,
+      characterId: selectedCharacter,
+      hp: PLAYER_MAX_HP,
+      maxHp: PLAYER_MAX_HP,
+      moveAngle: 0,
+      aimAngle: 0,
+      isMoving: false,
+      invulnTimer: 0,
+      escapeAngle: 0,
+
+      weapon: WEAPONS.pistol,
+      weaponTimer: 0,
+      fireTimer: 0,
+      muzzleFlashTimer: 0,
+
+      vehicle: null,
+      vehicleHp: 0,
+      cannonTimer: 0,
+      walkPhase: 0,
+    },
+
+    zombies: [],
+    bullets: [],
+    pickups: [],
+    particles: [],
+    rings: [],
+    decals: [],
+    casings: [],
+    skidMarks: [],
+    floatingTexts: [],
+  };
+}
+
+function showToast(text, duration = 2.4) {
+  if (!state) return;
+  state.toastText = text;
+  state.toastTimer = duration;
+  eventToast.textContent = text;
+  eventToast.classList.remove('hidden');
+}
+
+function addFloatingText(x, y, text, color = '#ffffff') {
+  state.floatingTexts.push({
+    x,
+    y,
+    text,
+    color,
+    life: 0.9,
+    maxLife: 0.9,
+  });
+}
+
+function addShake(power, duration) {
+  state.shakePower = Math.max(state.shakePower, power);
+  state.shakeTime = Math.max(state.shakeTime, duration);
+}
+
+function resizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.floor(window.innerWidth * dpr);
+  canvas.height = Math.floor(window.innerHeight * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+updateBestDisplays();
+
+// Input Handling (Keyboard + Touch)
+window.addEventListener('keydown', (e) => {
+  const code = e.code;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
+    e.preventDefault();
+  }
+  keys.add(code);
+
+  if (code === 'KeyM') {
+    const muted = sound.toggleMute();
+    btnMute.textContent = muted ? '🔇' : '🔊';
+  }
+  if ((code === 'KeyP' || code === 'Escape') && (gameState === 'playing' || gameState === 'paused')) {
+    togglePause();
+  }
+  if ((code === 'Enter' || code === 'Space') && (gameState === 'start' || gameState === 'gameover')) {
+    startGame();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+});
+
+canvas.addEventListener('touchstart', (e) => {
+  if (gameState !== 'playing') return;
+  const t = e.touches[0];
+  touchControl.active = true;
+  touchControl.startX = t.clientX;
+  touchControl.startY = t.clientY;
+  touchControl.dx = 0;
+  touchControl.dy = 0;
+}, { passive: true });
+
+canvas.addEventListener('touchmove', (e) => {
+  if (!touchControl.active) return;
+  const t = e.touches[0];
+  const dx = t.clientX - touchControl.startX;
+  const dy = t.clientY - touchControl.startY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 8) {
+    touchControl.dx = dx / dist;
+    touchControl.dy = dy / dist;
+  }
+}, { passive: true });
+
+canvas.addEventListener('touchend', () => {
+  touchControl.active = false;
+  touchControl.dx = 0;
+  touchControl.dy = 0;
+});
+
+// UI Buttons
+btnStart.addEventListener('click', startGame);
+btnRetry.addEventListener('click', startGame);
+btnResume.addEventListener('click', togglePause);
+btnRestartPause.addEventListener('click', startGame);
+btnPause.addEventListener('click', togglePause);
+btnMute.addEventListener('click', () => {
+  const muted = sound.toggleMute();
+  btnMute.textContent = muted ? '🔇' : '🔊';
+});
+
+function startGame() {
+  sound.init();
+  state = createInitialState();
+  gameState = 'playing';
+  startScreen.classList.add('hidden');
+  pauseScreen.classList.add('hidden');
+  gameoverScreen.classList.add('hidden');
+  hud.classList.remove('hidden');
+  statusHud.classList.remove('hidden');
+  nukeBanner.classList.add('hidden');
+  eventToast.classList.add('hidden');
+  spawnInitialItems();
+  lastFrameTime = performance.now();
+}
+
+function togglePause() {
+  if (gameState === 'playing') {
+    gameState = 'paused';
+    pauseScreen.classList.remove('hidden');
+  } else if (gameState === 'paused') {
+    gameState = 'playing';
+    pauseScreen.classList.add('hidden');
+    lastFrameTime = performance.now();
+  }
+}
+
+function triggerGameOver() {
+  gameState = 'gameover';
+  hud.classList.add('hidden');
+  statusHud.classList.add('hidden');
+  gameoverScreen.classList.remove('hidden');
+
+  finalTimeEl.textContent = formatTime(state.elapsed);
+  finalKillsEl.textContent = state.kills.toLocaleString();
+  finalScoreEl.textContent = state.score.toLocaleString();
+  finalLevelEl.textContent = state.level >= MAX_DIFFICULTY_LEVEL ? `LV.${state.level} MAX` : `LV.${state.level}`;
+
+  const { isNew } = saveBest(state.elapsed, state.score);
+  newRecordBadge.classList.toggle('hidden', !isNew);
+  updateBestDisplays();
+}
+
+// Item Spawning
+const PICKUP_POOL = [
+  { kind: 'weapon', sub: 'shotgun', weight: 22, icon: '💥', label: '샷건', color: '#fb923c' },
+  { kind: 'weapon', sub: 'flamethrower', weight: 18, icon: '🔥', label: '화염방사기', color: '#f97316' },
+  { kind: 'weapon', sub: 'machinegun', weight: 22, icon: '🧨', label: '기관총', color: '#38bdf8' },
+  { kind: 'vehicle', sub: 'horse', weight: 15, icon: '🐎', label: '말', color: '#fbbf24' },
+  { kind: 'vehicle', sub: 'car', weight: 13, icon: '🚗', label: '자동차', color: '#60a5fa' },
+  { kind: 'vehicle', sub: 'tank', weight: 8, icon: '🛡️', label: '탱크', color: '#a3e635' },
+  { kind: 'special', sub: 'bomb', weight: 12, icon: '💣', label: '폭탄', color: '#f87171' },
+  { kind: 'special', sub: 'nuke', weight: 5, icon: '☢️', label: '핵폭탄', color: '#fde047' },
+  { kind: 'repair', sub: 'repair', weight: 12, icon: '🔧', label: '수리 키트', color: '#4ade80' },
+];
+
+function pickWeightedItem() {
+  const total = PICKUP_POOL.reduce((acc, it) => acc + it.weight, 0);
+  let r = Math.random() * total;
+  for (const item of PICKUP_POOL) {
+    r -= item.weight;
+    if (r <= 0) return item;
+  }
+  return PICKUP_POOL[0];
+}
+
+function spawnPickup(nearEscape = false) {
+  const p = state.player;
+  const itemDef = pickWeightedItem();
+
+  let px = p.x;
+  let py = p.y;
+  let found = false;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const baseAngle = nearEscape
+      ? p.escapeAngle + randRange(-1.0, 1.0)
+      : randRange(0, Math.PI * 2);
+    const dist = randRange(250, 480);
+    const candX = p.x + Math.cos(baseAngle) * dist;
+    const candY = p.y + Math.sin(baseAngle) * dist;
+    if (isPointWalkable(candX, candY, 26)) {
+      px = candX;
+      py = candY;
+      found = true;
+      break;
+    }
+  }
+  if (!found) return;
+
+  state.pickups.push({
+    x: px,
+    y: py,
+    radius: 20,
+    kind: itemDef.kind,
+    sub: itemDef.sub,
+    icon: itemDef.icon,
+    label: itemDef.label,
+    color: itemDef.color,
+    bobPhase: Math.random() * Math.PI * 2,
+    ttl: 42,
+  });
+}
+
+function spawnInitialItems() {
+  // 시작 시 아이템 없음 (생존 중 희귀하게 등장)
+}
+
+// Zombie Spawning with Escape Corridor Guarantee
+function pickZombieType() {
+  const r = Math.random();
+  const lv = state.level;
+  const bruteChance = clamp((lv - 3) * 0.032, 0, 0.2);
+  const runnerChance = clamp((lv - 1) * 0.05, 0.05, 0.34);
+  if (r < bruteChance) return ZOMBIE_TYPES.brute;
+  if (r < bruteChance + runnerChance) return ZOMBIE_TYPES.runner;
+  return ZOMBIE_TYPES.normal;
+}
+
+function spawnZombie() {
+  const p = state.player;
+  // 최종 난이도(LV.10) 기준 기존 116마리 -> 5배(580마리) 대규모 호드 허용
+  const maxZombies = Math.floor(28 + Math.pow(state.difficultyRatio, 1.15) * 552);
+  if (state.zombies.length >= maxZombies) return;
+
+  const viewDiag = Math.hypot(window.innerWidth, window.innerHeight) * 0.5;
+  const spawnDist = Math.max(380, viewDiag + randRange(40, 130));
+
+  // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
+  const tinyFrontGap = 0.17;
+  const batchCount = 1 + Math.floor(state.difficultyRatio * 3);
+  for (let b = 0; b < batchCount; b++) {
+    if (state.zombies.length >= maxZombies) break;
+
+    const type = pickZombieType();
+    let zx = 0;
+    let zy = 0;
+    let valid = false;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      let angle;
+      if (attempt < 5 && p.isMoving && Math.random() < 0.55) {
+        // 이동 중일 때 절반 이상은 진행 방향 전방(±10°~±85°)에서 출현!
+        const side = Math.random() < 0.5 ? 1 : -1;
+        angle = p.moveAngle + side * randRange(tinyFrontGap, 1.48);
+      } else {
+        angle = randRange(0, Math.PI * 2);
+      }
+      const dist = attempt < 6 ? spawnDist : randRange(320, 620);
+      const candX = p.x + Math.cos(angle) * dist;
+      const candY = p.y + Math.sin(angle) * dist;
+      if (isPointWalkable(candX, candY, type.radius + 2)) {
+        zx = candX;
+        zy = candY;
+        valid = true;
+        break;
+      }
+    }
+    if (!valid) continue;
+
+    const hpMult = 1 + state.difficultyRatio * 0.95;
+    const speedMult = 1 + state.difficultyRatio * 0.38;
+
+    state.zombies.push({
+      x: zx,
+      y: zy,
+      radius: type.radius,
+      hp: type.hp * hpMult,
+      maxHp: type.hp * hpMult,
+      speed: type.speed * speedMult * randRange(0.92, 1.08),
+      damage: type.damage,
+      score: type.score,
+      color: type.color,
+      headColor: type.headColor,
+      typeId: type.id,
+      hitFlash: 0,
+      vxKnock: 0,
+      vyKnock: 0,
+      wobble: Math.random() * Math.PI * 2,
+      slideSign: Math.random() < 0.5 ? 1 : -1,
+    });
+  }
+}
+
+// Explosions & Special Weapons
+function explodeAt(x, y, radius, damage, isNuke = false) {
+  sound.playExplosion(isNuke);
+  addShake(isNuke ? 22 : 12, isNuke ? 0.65 : 0.32);
+
+  state.rings.push({
+    x,
+    y,
+    radius: 10,
+    maxRadius: radius,
+    life: isNuke ? 0.8 : 0.45,
+    maxLife: isNuke ? 0.8 : 0.45,
+    color: isNuke ? '#fef08a' : '#fb923c',
+  });
+
+  const particleCount = isNuke ? 75 : 32;
+  for (let i = 0; i < particleCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = randRange(80, isNuke ? 560 : 340);
+    state.particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      radius: randRange(3, isNuke ? 11 : 7),
+      color: Math.random() < 0.5 ? '#f97316' : '#fde047',
+      life: randRange(0.3, isNuke ? 0.95 : 0.55),
+      maxLife: 0.95,
+    });
+  }
+
+  for (let i = state.zombies.length - 1; i >= 0; i--) {
+    const z = state.zombies[i];
+    const d = Math.hypot(z.x - x, z.y - y);
+    if (isNuke || d <= radius + z.radius) {
+      damageZombie(i, damage, 0, 0, true);
+    }
+  }
+}
+
+function triggerNuke() {
+  const p = state.player;
+  state.nukePeaceTimer = NUKE_PEACE_DURATION;
+  state.flashColor = '#fef9c3';
+  state.flashAlpha = 0.92;
+  explodeAt(p.x, p.y, 900, 99999, true);
+  showToast('☢️ 핵폭탄 투하! 30초간 좀비가 나타나지 않습니다!', 3.8);
+  addFloatingText(p.x, p.y - 34, '☢️ NUCLEAR STRIKE!', '#fde047');
+}
+
+function triggerBomb() {
+  const p = state.player;
+  state.flashColor = '#fed7aa';
+  state.flashAlpha = 0.45;
+  explodeAt(p.x, p.y, BOMB_BLAST_RADIUS, 9999, false);
+  showToast('💣 폭탄 폭발! 주변 좀비 초토화!', 2.2);
+  addFloatingText(p.x, p.y - 34, '💣 BOOM!', '#fb923c');
+}
+
+function damageZombie(index, amount, kx = 0, ky = 0, silent = false) {
+  const z = state.zombies[index];
+  if (!z) return;
+  z.hp -= amount;
+  z.hitFlash = 0.1;
+  z.vxKnock += kx;
+  z.vyKnock += ky;
+
+  if (z.hp <= 0) {
+    state.kills += 1;
+    state.score += z.score;
+    if (!silent) sound.playKill();
+
+    // 피 데칼 & 파티클
+    if (state.decals.length < 180) {
+      state.decals.push({
+        x: z.x,
+        y: z.y,
+        radius: z.radius * randRange(0.8, 1.35),
+        alpha: 0.42,
+      });
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = randRange(40, 170);
+      state.particles.push({
+        x: z.x,
+        y: z.y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        radius: randRange(2.5, 5),
+        color: '#ef4444',
+        life: randRange(0.2, 0.45),
+        maxLife: 0.45,
+      });
+    }
+    state.zombies.splice(index, 1);
+  }
+}
+
+// Shooting (Randomly toward approaching zombies)
+function firePlayerWeapon() {
+  const p = state.player;
+  const w = p.weapon;
+
+  // 사정거리 내 가장 가까운 좀비 우선 타겟팅
+  const maxCheckDist = w.range + 110;
+  let target = null;
+  let minDist = Infinity;
+  for (let i = 0; i < state.zombies.length; i++) {
+    const z = state.zombies[i];
+    const d = Math.hypot(z.x - p.x, z.y - p.y);
+    if (d <= maxCheckDist && d < minDist) {
+      minDist = d;
+      target = z;
+    }
+  }
+
+  if (!target) return false;
+
+  const baseAngle = Math.atan2(target.y - p.y, target.x - p.x);
+  p.aimAngle = baseAngle;
+  p.muzzleFlashTimer = 0.065;
+
+  // 탄피 배출 (화염방사기 제외)
+  if (w.id !== 'flamethrower' && state.casings.length < 140) {
+    const ejectAngle = baseAngle + Math.PI * 0.5 + randRange(-0.35, 0.35);
+    const spd = randRange(75, 145);
+    state.casings.push({
+      x: p.x + Math.cos(baseAngle) * 10,
+      y: p.y + Math.sin(baseAngle) * 10,
+      vx: Math.cos(ejectAngle) * spd,
+      vy: Math.sin(ejectAngle) * spd,
+      rot: Math.random() * Math.PI * 2,
+      vRot: randRange(-14, 14),
+      life: 2.2,
+      maxLife: 2.2,
+    });
+  }
+
+  for (let i = 0; i < w.pellets; i++) {
+    const angle = baseAngle + randRange(-w.spread * 0.5, w.spread * 0.5);
+    state.bullets.push({
+      x: p.x + Math.cos(angle) * (p.radius + 6),
+      y: p.y + Math.sin(angle) * (p.radius + 6),
+      prevX: p.x + Math.cos(angle) * (p.radius + 2),
+      prevY: p.y + Math.sin(angle) * (p.radius + 2),
+      vx: Math.cos(angle) * w.bulletSpeed,
+      vy: Math.sin(angle) * w.bulletSpeed,
+      damage: w.damage,
+      rangeLeft: w.range,
+      radius: w.radius,
+      color: w.color,
+      knockback: w.knockback,
+      pierceLeft: w.pierce,
+      isFlame: Boolean(w.isFlame),
+      isCannon: false,
+      hitIds: new Set(),
+    });
+  }
+
+  sound.playShoot(w.id);
+  return true;
+}
+
+function fireTankCannon() {
+  const p = state.player;
+  if (!p.vehicle || p.vehicle.id !== 'tank' || state.zombies.length === 0) return false;
+
+  let target = null;
+  let minDist = Infinity;
+  for (let i = 0; i < state.zombies.length; i++) {
+    const z = state.zombies[i];
+    const d = Math.hypot(z.x - p.x, z.y - p.y);
+    if (d < 520 && d < minDist) {
+      minDist = d;
+      target = z;
+    }
+  }
+  if (!target) return false;
+
+  const angle = Math.atan2(target.y - p.y, target.x - p.x);
+  p.aimAngle = angle;
+
+  state.bullets.push({
+    x: p.x + Math.cos(angle) * 32,
+    y: p.y + Math.sin(angle) * 32,
+    prevX: p.x + Math.cos(angle) * 26,
+    prevY: p.y + Math.sin(angle) * 26,
+    vx: Math.cos(angle) * 560,
+    vy: Math.sin(angle) * 560,
+    damage: VEHICLES.tank.cannonDamage,
+    rangeLeft: 520,
+    radius: 8,
+    color: '#bef264',
+    knockback: 180,
+    pierceLeft: 1,
+    isFlame: false,
+    isCannon: true,
+    blastRadius: VEHICLES.tank.cannonBlastRadius,
+    hitIds: new Set(),
+  });
+  sound.playCannon();
+  return true;
+}
+
+// Pickup Collection
+function collectPickup(item) {
+  const p = state.player;
+  if (item.kind === 'weapon') {
+    const w = WEAPONS[item.sub];
+    p.weapon = w;
+    p.weaponTimer = w.duration;
+    sound.playPickup('weapon');
+    showToast(`${w.icon} ${w.name} 장착! (${w.duration}초)`);
+    addFloatingText(p.x, p.y - 26, `${w.icon} ${w.name}!`, item.color);
+  } else if (item.kind === 'vehicle') {
+    const v = VEHICLES[item.sub];
+    p.vehicle = v;
+    p.vehicleHp = v.maxHp;
+    p.radius = v.radius;
+    p.cannonTimer = 0.2;
+    sound.playPickup('vehicle');
+    showToast(`${v.icon} ${v.name} 탑승! 속도 & 충돌 강화!`);
+    addFloatingText(p.x, p.y - 26, `${v.icon} ${v.name}!`, item.color);
+  } else if (item.kind === 'repair') {
+    sound.playPickup('heal');
+    if (p.vehicle) {
+      p.vehicleHp = Math.min(p.vehicle.maxHp, p.vehicleHp + 45);
+      addFloatingText(p.x, p.y - 26, '🔧 차량 수리 +45!', '#4ade80');
+      showToast('🔧 수리 키트로 탈것 내구도를 회복했습니다!', 1.8);
+    } else {
+      state.score += 100;
+      addFloatingText(p.x, p.y - 26, '🔧 +100 PTS!', '#4ade80');
+    }
+  } else if (item.kind === 'special') {
+    if (item.sub === 'bomb') {
+      triggerBomb();
+    } else if (item.sub === 'nuke') {
+      triggerNuke();
+    }
+  }
+}
+
+// Update Loop
+function update(dt) {
+  const p = state.player;
+
+  // 1. Time Attack & Difficulty Progression (Steps every 10s, Caps at 90s)
+  state.elapsed += dt;
+  state.difficultyRatio = clamp(state.elapsed / MAX_DIFFICULTY_TIME, 0, 1);
+  const nextLevel = Math.min(
+    MAX_DIFFICULTY_LEVEL,
+    1 + Math.floor(state.elapsed / DIFFICULTY_STEP_SECONDS)
+  );
+  if (nextLevel > state.level) {
+    state.level = nextLevel;
+    if (state.level >= MAX_DIFFICULTY_LEVEL) {
+      showToast('🔥 최고 난이도 LV.10 MAX 도달! (난이도 고정)', 3.0);
+    } else {
+      showToast(`⚠️ 난이도 상승! LV.${state.level}`, 1.8);
+    }
+  }
+
+  // 2. Player Movement (Only Direction Controlled)
+  let ix = 0;
+  let iy = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) iy -= 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) iy += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
+
+  if (touchControl.active && (touchControl.dx !== 0 || touchControl.dy !== 0)) {
+    ix = touchControl.dx;
+    iy = touchControl.dy;
+  }
+
+  const mag = Math.hypot(ix, iy);
+  p.isMoving = mag > 0.05;
+  if (p.isMoving) {
+    const nx = ix / mag;
+    const ny = iy / mag;
+    const speed = PLAYER_BASE_SPEED * (p.vehicle ? p.vehicle.speedMult : 1);
+    p.x += nx * speed * dt;
+    p.y += ny * speed * dt;
+    p.moveAngle = Math.atan2(ny, nx);
+    p.walkPhase += dt * (p.vehicle ? 14 : 11);
+
+    // 탈출구 방향을 플레이어 진행 방향 쪽으로 부드럽게 맞춤
+    const diff = normalizeAngle(p.moveAngle - p.escapeAngle);
+    p.escapeAngle = normalizeAngle(p.escapeAngle + diff * Math.min(1, dt * 4.5));
+  }
+
+  // 건물 및 강 지형 충돌 처리 (벽/강변 타고 부드럽게 이동)
+  resolveWorldCollision(p, p.radius);
+
+  // 탈것 주행 타이어 자국 / 말 먼지 이펙트
+  if (p.isMoving && p.vehicle) {
+    if ((p.vehicle.id === 'car' || p.vehicle.id === 'tank') && Math.random() < 0.55) {
+      const perpX = -Math.sin(p.moveAngle) * (p.vehicle.id === 'tank' ? 18 : 13);
+      const perpY = Math.cos(p.moveAngle) * (p.vehicle.id === 'tank' ? 18 : 13);
+      if (state.skidMarks.length > 180) state.skidMarks.shift();
+      state.skidMarks.push({
+        x1: p.x + perpX,
+        y1: p.y + perpY,
+        x2: p.x - perpX,
+        y2: p.y - perpY,
+        angle: p.moveAngle,
+        w: p.vehicle.id === 'tank' ? 8 : 5,
+        life: 3.5,
+        maxLife: 3.5,
+      });
+    } else if (p.vehicle.id === 'horse' && Math.random() < 0.35) {
+      state.particles.push({
+        x: p.x - Math.cos(p.moveAngle) * 18 + randRange(-6, 6),
+        y: p.y - Math.sin(p.moveAngle) * 18 + randRange(-6, 6),
+        vx: randRange(-18, 18),
+        vy: randRange(-18, 18),
+        radius: randRange(3, 6),
+        color: 'rgba(180, 150, 110, 0.45)',
+        life: 0.35,
+        maxLife: 0.35,
+      });
+    }
+  }
+
+  if (p.invulnTimer > 0) p.invulnTimer -= dt;
+  if (p.muzzleFlashTimer > 0) p.muzzleFlashTimer -= dt;
+
+  // 3. Weapon & Vehicle Timers + Auto Random Shooting
+  if (p.weapon.id !== 'pistol') {
+    p.weaponTimer -= dt;
+    if (p.weaponTimer <= 0) {
+      p.weapon = WEAPONS.pistol;
+      p.weaponTimer = 0;
+      showToast('🔫 기본 권총으로 전환되었습니다.', 1.6);
+    }
+  }
+
+  p.fireTimer -= dt;
+  if (p.fireTimer <= 0) {
+    const fired = firePlayerWeapon();
+    p.fireTimer = fired ? p.weapon.fireInterval : 0.08;
+  }
+
+  if (p.vehicle && p.vehicle.id === 'tank') {
+    p.cannonTimer -= dt;
+    if (p.cannonTimer <= 0) {
+      const fired = fireTankCannon();
+      p.cannonTimer = fired ? VEHICLES.tank.cannonInterval : 0.15;
+    }
+  }
+
+  // 4. Nuke Peace Timer & Zombie Spawning
+  if (state.nukePeaceTimer > 0) {
+    state.nukePeaceTimer = Math.max(0, state.nukePeaceTimer - dt);
+  } else {
+    state.zombieSpawnTimer -= dt;
+    if (state.zombieSpawnTimer <= 0) {
+      spawnZombie();
+      // 시간이 지날수록 폭발적으로 스폰 속도가 빨라지다 90초(MAX)에서 고정 (0.75s -> 0.11s)
+      const interval = 0.75 - state.difficultyRatio * 0.64;
+      state.zombieSpawnTimer = Math.max(0.11, interval);
+    }
+  }
+
+  // 5. Item Spawning & Pickup (Very low frequency)
+  state.itemSpawnTimer -= dt;
+  if (state.itemSpawnTimer <= 0) {
+    if (state.pickups.length < 2) {
+      spawnPickup(Math.random() < 0.65);
+    }
+    state.itemSpawnTimer = randRange(18.0, 25.0);
+  }
+
+  for (let i = state.pickups.length - 1; i >= 0; i--) {
+    const it = state.pickups[i];
+    it.bobPhase += dt * 3.5;
+    it.ttl -= dt;
+    const d = Math.hypot(it.x - p.x, it.y - p.y);
+    if (d <= p.radius + it.radius + 6) {
+      collectPickup(it);
+      state.pickups.splice(i, 1);
+      continue;
+    }
+    if (it.ttl <= 0 || d > 1500) {
+      state.pickups.splice(i, 1);
+    }
+  }
+
+  // 6. Bullets
+  for (let i = state.bullets.length - 1; i >= 0; i--) {
+    const b = state.bullets[i];
+    b.prevX = b.x;
+    b.prevY = b.y;
+    const stepX = b.vx * dt;
+    const stepY = b.vy * dt;
+    b.x += stepX;
+    b.y += stepY;
+    b.rangeLeft -= Math.hypot(stepX, stepY);
+
+    let removeBullet = b.rangeLeft <= 0;
+
+    // 건물 벽에 맞으면 소멸 (강 위로는 통과)
+    if (!removeBullet && isPointBlockedByBuilding(b.x, b.y)) {
+      if (b.isCannon) {
+        explodeAt(b.x, b.y, b.blastRadius, b.damage, false);
+      }
+      removeBullet = true;
+    }
+
+    if (!removeBullet) {
+      for (let j = state.zombies.length - 1; j >= 0; j--) {
+      const z = state.zombies[j];
+      if (b.hitIds.has(z)) continue;
+      const d = Math.hypot(z.x - b.x, z.y - b.y);
+      if (d <= z.radius + b.radius) {
+        b.hitIds.add(z);
+
+        if (b.isCannon) {
+          explodeAt(b.x, b.y, b.blastRadius, b.damage, false);
+          removeBullet = true;
+          break;
+        } else {
+          const bSpeed = Math.hypot(b.vx, b.vy) || 1;
+          damageZombie(j, b.damage, (b.vx / bSpeed) * b.knockback, (b.vy / bSpeed) * b.knockback);
+          b.pierceLeft -= 1;
+          if (b.pierceLeft <= 0) {
+            removeBullet = true;
+            break;
+          }
+        }
+      }
+    }
+    }
+
+    if (removeBullet) {
+      state.bullets.splice(i, 1);
+    }
+  }
+
+  // 7. Zombies Movement (with Escape Corridor Steering) & Collision
+  const escapeHalfCone = 0.62;
+  for (let i = state.zombies.length - 1; i >= 0; i--) {
+    const z = state.zombies[i];
+    z.wobble += dt * 6;
+    if (z.hitFlash > 0) z.hitFlash -= dt;
+
+    const dx = p.x - z.x;
+    const dy = p.y - z.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    let dirX = dx / dist;
+    let dirY = dy / dist;
+
+    // 좀비가 플레이어의 탈출구 방향(콘) 안에 있으면 정면을 막지 않고 측면으로 비켜서 포위함
+    const angleFromPlayer = Math.atan2(z.y - p.y, z.x - p.x);
+    const angleDiff = normalizeAngle(angleFromPlayer - p.escapeAngle);
+    if (Math.abs(angleDiff) < escapeHalfCone && dist > 85 && dist < 420) {
+      const sideSign = angleDiff >= 0 ? 1 : -1;
+      const tangX = -dirY * sideSign;
+      const tangY = dirX * sideSign;
+      const steerStrength = 1.35 * (1 - Math.abs(angleDiff) / escapeHalfCone);
+      dirX += tangX * steerStrength;
+      dirY += tangY * steerStrength;
+      const nMag = Math.hypot(dirX, dirY) || 1;
+      dirX /= nMag;
+      dirY /= nMag;
+    }
+
+    const prevX = z.x;
+    const prevY = z.y;
+    z.x += (dirX * z.speed + z.vxKnock) * dt;
+    z.y += (dirY * z.speed + z.vyKnock) * dt;
+    z.vxKnock *= Math.pow(0.02, dt);
+    z.vyKnock *= Math.pow(0.02, dt);
+
+    // 건물/강 충돌 시 우회 슬라이드 (다리나 골목길로 몰려오도록)
+    if (resolveWorldCollision(z, z.radius)) {
+      const movedDist = Math.hypot(z.x - prevX, z.y - prevY);
+      if (movedDist < z.speed * dt * 0.35) {
+        const sDirX = -dirY * z.slideSign;
+        const sDirY = dirX * z.slideSign;
+        z.x += sDirX * z.speed * 0.85 * dt;
+        z.y += sDirY * z.speed * 0.85 * dt;
+        resolveWorldCollision(z, z.radius);
+      }
+    }
+
+    // 너무 멀어진 좀비는 반대편으로 재배치 효과 위해 정리
+    if (dist > 1400) {
+      state.zombies.splice(i, 1);
+      continue;
+    }
+
+    // 플레이어 / 탈것 충돌
+    if (dist < p.radius + z.radius) {
+      if (p.vehicle) {
+        // 탈것으로 좀비 뭉개기!
+        const v = p.vehicle;
+        const pushAngle = Math.atan2(z.y - p.y, z.x - p.x);
+        damageZombie(i, v.collisionDamage, Math.cos(pushAngle) * 260, Math.sin(pushAngle) * 260);
+        p.vehicleHp -= z.damage * 0.45;
+        addShake(4, 0.08);
+        if (p.vehicleHp <= 0) {
+          showToast(`💥 ${v.name} 파괴! 도보로 전환됩니다 (1방 즉사 주의!)`, 2.2);
+          p.vehicle = null;
+          p.vehicleHp = 0;
+          p.radius = PLAYER_RADIUS;
+          p.invulnTimer = 0.9;
+        }
+      } else if (p.invulnTimer <= 0) {
+        // 탈것 미탑승 시 1방 즉사!
+        p.hp = 0;
+        sound.playHit();
+        addShake(14, 0.35);
+        state.flashColor = '#ef4444';
+        state.flashAlpha = 0.55;
+        triggerGameOver();
+        return;
+      }
+    }
+  }
+
+  // 좀비 간 간단한 겹침 해소 (뭉침 방지)
+  for (let i = 0; i < state.zombies.length; i++) {
+    const a = state.zombies[i];
+    for (let j = i + 1; j < Math.min(i + 10, state.zombies.length); j++) {
+      const b = state.zombies[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const minD = a.radius + b.radius;
+      const dSq = dx * dx + dy * dy;
+      if (dSq > 0.01 && dSq < minD * minD) {
+        const d = Math.sqrt(dSq);
+        const overlap = (minD - d) * 0.35;
+        const nx = dx / d;
+        const ny = dy / d;
+        a.x -= nx * overlap;
+        a.y -= ny * overlap;
+        b.x += nx * overlap;
+        b.y += ny * overlap;
+      }
+    }
+  }
+
+  // 8. Effects & Camera
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const pt = state.particles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.vx *= Math.pow(0.15, dt);
+    pt.vy *= Math.pow(0.15, dt);
+    pt.life -= dt;
+    if (pt.life <= 0) state.particles.splice(i, 1);
+  }
+
+  for (let i = state.casings.length - 1; i >= 0; i--) {
+    const c = state.casings[i];
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    c.vx *= Math.pow(0.03, dt);
+    c.vy *= Math.pow(0.03, dt);
+    c.rot += c.vRot * dt;
+    c.vRot *= Math.pow(0.05, dt);
+    c.life -= dt;
+    if (c.life <= 0) state.casings.splice(i, 1);
+  }
+
+  for (let i = state.skidMarks.length - 1; i >= 0; i--) {
+    const sk = state.skidMarks[i];
+    sk.life -= dt;
+    if (sk.life <= 0) state.skidMarks.splice(i, 1);
+  }
+
+  for (let i = state.rings.length - 1; i >= 0; i--) {
+    const r = state.rings[i];
+    r.life -= dt;
+    const progress = 1 - r.life / r.maxLife;
+    r.radius = r.maxRadius * progress;
+    if (r.life <= 0) state.rings.splice(i, 1);
+  }
+
+  for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = state.floatingTexts[i];
+    ft.y -= 32 * dt;
+    ft.life -= dt;
+    if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+  }
+
+  if (state.toastTimer > 0) {
+    state.toastTimer -= dt;
+    if (state.toastTimer <= 0) eventToast.classList.add('hidden');
+  }
+
+  if (state.flashAlpha > 0) {
+    state.flashAlpha = Math.max(0, state.flashAlpha - dt * 1.4);
+  }
+
+  if (state.shakeTime > 0) {
+    state.shakeTime -= dt;
+    if (state.shakeTime <= 0) state.shakePower = 0;
+  }
+
+  // Camera smooth follow
+  state.camX += (p.x - state.camX) * Math.min(1, dt * 10);
+  state.camY += (p.y - state.camY) * Math.min(1, dt * 10);
+
+  updateHUD();
+}
+
+function updateHUD() {
+  const p = state.player;
+  hudTime.textContent = formatTime(state.elapsed);
+  hudScore.textContent = `${state.kills} / ${state.score.toLocaleString()}`;
+
+  const isMax = state.level >= MAX_DIFFICULTY_LEVEL;
+  hudLevel.textContent = isMax ? `LV.${state.level} MAX` : `LV.${state.level}`;
+  hudLevel.classList.toggle('maxed', isMax);
+  hudDiffBar.style.width = `${Math.round(state.difficultyRatio * 100)}%`;
+
+  if (state.nukePeaceTimer > 0) {
+    nukeBanner.classList.remove('hidden');
+    nukeTimerEl.textContent = state.nukePeaceTimer.toFixed(1);
+  } else {
+    nukeBanner.classList.add('hidden');
+  }
+
+  if (p.vehicle) {
+    hudHpText.textContent = 'PROTECTED (탑승중)';
+    hudHpBar.style.width = '100%';
+  } else {
+    hudHpText.textContent = p.hp > 0 ? '1 HIT (즉사)' : 'DEAD';
+    hudHpBar.style.width = p.hp > 0 ? '100%' : '0%';
+  }
+
+  hudWeaponIcon.textContent = p.weapon.icon;
+  hudWeaponName.textContent = p.weapon.name;
+  if (p.weapon.id === 'pistol') {
+    hudWeaponTimer.textContent = '∞';
+    hudWeaponBar.style.width = '100%';
+  } else {
+    hudWeaponTimer.textContent = `${p.weaponTimer.toFixed(1)}s`;
+    hudWeaponBar.style.width = `${clamp((p.weaponTimer / p.weapon.duration) * 100, 0, 100)}%`;
+  }
+
+  if (p.vehicle) {
+    vehiclePill.classList.remove('hidden');
+    hudVehicleIcon.textContent = p.vehicle.icon;
+    hudVehicleName.textContent = p.vehicle.name;
+    const pct = clamp((p.vehicleHp / p.vehicle.maxHp) * 100, 0, 100);
+    hudVehicleHp.textContent = `${Math.ceil(pct)}%`;
+    hudVehicleBar.style.width = `${pct}%`;
+  } else {
+    vehiclePill.classList.add('hidden');
+  }
+}
+
+// Rendering
+function render() {
+  const viewW = window.innerWidth;
+  const viewH = window.innerHeight;
+
+  if (!state) {
+    drawInfiniteMap(ctx, 0, 0, viewW, viewH, 0);
+    return;
+  }
+
+  let shakeX = 0;
+  let shakeY = 0;
+  if (state.shakeTime > 0) {
+    shakeX = randRange(-state.shakePower, state.shakePower);
+    shakeY = randRange(-state.shakePower, state.shakePower);
+  }
+
+  const cx = state.camX + shakeX;
+  const cy = state.camY + shakeY;
+
+  drawInfiniteMap(ctx, cx, cy, viewW, viewH, state.nukePeaceTimer, state.elapsed);
+
+  const toScreenX = (wx) => wx - cx + viewW / 2;
+  const toScreenY = (wy) => wy - cy + viewH / 2;
+
+  // Skid Marks (Tires / Tank treads)
+  for (const sk of state.skidMarks) {
+    const a = clamp(sk.life / sk.maxLife, 0, 1) * 0.35;
+    ctx.strokeStyle = `rgba(15, 23, 42, ${a})`;
+    ctx.lineWidth = sk.w;
+    ctx.beginPath();
+    ctx.arc(toScreenX(sk.x1), toScreenY(sk.y1), sk.w * 0.45, 0, Math.PI * 2);
+    ctx.arc(toScreenX(sk.x2), toScreenY(sk.y2), sk.w * 0.45, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Decals (blood stains with irregular splatter)
+  for (const d of state.decals) {
+    const sx = toScreenX(d.x);
+    const sy = toScreenY(d.y);
+    if (sx < -40 || sx > viewW + 40 || sy < -40 || sy > viewH + 40) continue;
+    ctx.fillStyle = `rgba(110, 18, 22, ${d.alpha})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, d.radius, 0, Math.PI * 2);
+    ctx.arc(sx + d.radius * 0.45, sy - d.radius * 0.25, d.radius * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Brass Shell Casings
+  for (const c of state.casings) {
+    const sx = toScreenX(c.x);
+    const sy = toScreenY(c.y);
+    if (sx < -20 || sx > viewW + 20 || sy < -20 || sy > viewH + 20) continue;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(c.rot);
+    ctx.globalAlpha = clamp(c.life / c.maxLife, 0, 1);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-2.5, -1, 5, 2);
+    ctx.restore();
+  }
+
+  // Pickups (Glowing tactical crate / beacon)
+  for (const it of state.pickups) {
+    const sx = toScreenX(it.x);
+    const sy = toScreenY(it.y) + Math.sin(it.bobPhase) * 4;
+    if (sx < -60 || sx > viewW + 60 || sy < -60 || sy > viewH + 60) continue;
+
+    ctx.save();
+    // Floor shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 12, it.radius * 0.85, it.radius * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer glow aura
+    const aura = ctx.createRadialGradient(sx, sy, 4, sx, sy, it.radius * 1.9);
+    aura.addColorStop(0, `${it.color}55`);
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(sx, sy, it.radius * 1.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating dashed ring
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(state.elapsed * 1.8);
+    ctx.strokeStyle = it.color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, it.radius + 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Inner tactical badge
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = it.color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(sx, sy, it.radius - 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '19px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(it.icon, sx, sy + 1);
+    ctx.restore();
+  }
+
+  // Zombies
+  for (const z of state.zombies) {
+    const sx = toScreenX(z.x);
+    const sy = toScreenY(z.y);
+    if (sx < -60 || sx > viewW + 60 || sy < -60 || sy > viewH + 60) continue;
+    drawZombie(z, sx, sy);
+  }
+
+  // Player Tactical Flashlight / Ambient Glow
+  {
+    const px = toScreenX(state.player.x);
+    const py = toScreenY(state.player.y);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(px, py);
+    ctx.rotate(state.player.aimAngle);
+    const fl = ctx.createLinearGradient(0, 0, 260, 0);
+    fl.addColorStop(0, 'rgba(224, 242, 254, 0.14)');
+    fl.addColorStop(1, 'rgba(224, 242, 254, 0)');
+    ctx.fillStyle = fl;
+    ctx.beginPath();
+    ctx.moveTo(8, -8);
+    ctx.lineTo(260, -90);
+    ctx.lineTo(260, 90);
+    ctx.lineTo(8, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Bullets (Additive Glowing tracers & flames)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const b of state.bullets) {
+    const sx = toScreenX(b.x);
+    const sy = toScreenY(b.y);
+    if (sx < -40 || sx > viewW + 40 || sy < -40 || sy > viewH + 40) continue;
+
+    if (b.isFlame) {
+      const grad = ctx.createRadialGradient(sx, sy, 1, sx, sy, b.radius * 1.9);
+      grad.addColorStop(0, '#fef9c3');
+      grad.addColorStop(0.4, '#f97316');
+      grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, b.radius * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (b.isCannon) {
+      const grad = ctx.createRadialGradient(sx, sy, 2, sx, sy, b.radius * 2.2);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.5, '#bef264');
+      grad.addColorStop(1, 'rgba(132, 204, 22, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, b.radius * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const px = toScreenX(b.prevX ?? b.x);
+      const py = toScreenY(b.prevY ?? b.y);
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = b.radius * 1.05;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(sx, sy, b.radius * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // Player / Vehicle
+  drawPlayer(toScreenX(state.player.x), toScreenY(state.player.y));
+
+  // Explosion Rings (Additive Glow)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const r of state.rings) {
+    const sx = toScreenX(r.x);
+    const sy = toScreenY(r.y);
+    const alpha = clamp(r.life / r.maxLife, 0, 1);
+    ctx.strokeStyle = r.color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 9 * alpha + 2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = r.color;
+    ctx.globalAlpha = alpha * 0.22;
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Particles (Crisp Pixel Squares)
+  for (const pt of state.particles) {
+    const sx = Math.round(toScreenX(pt.x));
+    const sy = Math.round(toScreenY(pt.y));
+    const sz = Math.max(2, Math.round(pt.radius * 1.6));
+    ctx.save();
+    ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
+    ctx.restore();
+  }
+
+  // Floating Texts
+  for (const ft of state.floatingTexts) {
+    const sx = toScreenX(ft.x);
+    const sy = toScreenY(ft.y);
+    ctx.save();
+    ctx.globalAlpha = clamp(ft.life / ft.maxLife, 0, 1);
+    ctx.font = 'bold 15px Pretendard, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+    ctx.lineWidth = 3;
+    ctx.strokeText(ft.text, sx, sy);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, sx, sy);
+    ctx.restore();
+  }
+
+  // Subtle Atmospheric Vignette
+  const vig = ctx.createRadialGradient(
+    viewW / 2,
+    viewH / 2,
+    Math.min(viewW, viewH) * 0.34,
+    viewW / 2,
+    viewH / 2,
+    Math.max(viewW, viewH) * 0.78
+  );
+  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vig.addColorStop(1, 'rgba(4, 6, 10, 0.45)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  // Off-screen item indicators
+  drawItemIndicators(toScreenX, toScreenY, viewW, viewH);
+
+  // Screen flash
+  if (state.flashAlpha > 0) {
+    ctx.save();
+    ctx.globalAlpha = state.flashAlpha;
+    ctx.fillStyle = state.flashColor;
+    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.restore();
+  }
+}
+
+function drawZombie(z, sx, sy) {
+  const angle = Math.atan2(state.player.y - z.y, state.player.x - z.x);
+  const r = z.radius;
+  const flash = z.hitFlash > 0;
+  const sprKey = `zombie_${z.typeId}`;
+  const spr = getPixelSprite(sprKey, flash);
+
+  ctx.save();
+  ctx.translate(Math.round(sx), Math.round(sy));
+  ctx.imageSmoothingEnabled = false;
+
+  // Pixel Shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.fillRect(-r * 0.75, r * 0.25, r * 1.5, r * 0.7);
+
+  ctx.rotate(angle + Math.sin(z.wobble) * 0.14);
+
+  if (spr) {
+    const scale = z.typeId === 'brute' ? 2.8 : z.typeId === 'runner' ? 2.1 : 2.35;
+    const dw = spr.width * scale;
+    const dh = spr.height * scale;
+    ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
+  }
+
+  ctx.restore();
+
+  // Brute HP bar
+  if (z.typeId === 'brute' && z.hp < z.maxHp) {
+    const bw = 36;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillRect(sx - bw / 2, sy - r - 12, bw, 5);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(sx - bw / 2 + 1, sy - r - 11, (bw - 2) * clamp(z.hp / z.maxHp, 0, 1), 3);
+  }
+}
+
+function drawPlayer(sx, sy) {
+  const p = state.player;
+  if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 18) % 2 === 0 && !p.vehicle) {
+    return;
+  }
+
+  ctx.save();
+  ctx.translate(Math.round(sx), Math.round(sy));
+  ctx.imageSmoothingEnabled = false;
+
+  // Pixel Drop Shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+  ctx.fillRect(-p.radius * 0.85, p.radius * 0.3, p.radius * 1.7, p.radius * 0.75);
+
+  if (p.vehicle) {
+    ctx.save();
+    ctx.rotate(p.moveAngle);
+    const v = p.vehicle;
+
+    if (v.id === 'car') {
+      const coneGrad = ctx.createLinearGradient(26, 0, 175, 0);
+      coneGrad.addColorStop(0, 'rgba(254, 240, 138, 0.35)');
+      coneGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = coneGrad;
+      ctx.beginPath();
+      ctx.moveTo(26, -11);
+      ctx.lineTo(175, -52);
+      ctx.lineTo(175, 52);
+      ctx.lineTo(26, 11);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    const vKey = v.id === 'tank' ? 'tank_hull' : v.id;
+    const vSpr = getPixelSprite(vKey);
+    if (vSpr) {
+      const scale = v.id === 'horse' ? 2.6 : 2.9;
+      const dw = vSpr.width * scale;
+      const dh = vSpr.height * scale;
+      ctx.drawImage(vSpr, -dw / 2, -dh / 2, dw, dh);
+    }
+    ctx.restore();
+
+    if (v.id === 'tank') {
+      ctx.save();
+      ctx.rotate(p.aimAngle);
+      const tSpr = getPixelSprite('tank_turret');
+      if (tSpr) {
+        const scale = 2.9;
+        const dw = tSpr.width * scale;
+        const dh = tSpr.height * scale;
+        ctx.drawImage(tSpr, -16, -dh / 2, dw, dh);
+      }
+      ctx.restore();
+    }
+  }
+
+  // Rider / Foot Soldier Pixel Sprite
+  ctx.save();
+  ctx.rotate(p.aimAngle);
+
+  // Walking pixel boots (when on foot)
+  if (!p.vehicle && p.isMoving) {
+    const stride = Math.round(Math.sin(p.walkPhase) * 5);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(stride - 3, -9, 6, 4);
+    ctx.fillRect(-stride - 3, 5, 6, 4);
+  }
+
+  // Cat animated pixel tail
+  if (p.characterId === 'cat') {
+    const tailWag = Math.round(Math.sin(state.elapsed * 9) * 3);
+    ctx.fillStyle = '#0b0f17';
+    ctx.fillRect(-24, -2 + tailWag, 10, 6);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(-23, -1 + tailWag, 8, 4);
+  }
+
+  // Weapon pixel model
+  const wid = p.weapon.id;
+  if (wid === 'shotgun') {
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(6, -3, 10, 6);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(12, -2, 16, 4);
+  } else if (wid === 'flamethrower') {
+    ctx.fillStyle = '#ea580c';
+    ctx.fillRect(-14, -9, 8, 18);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(8, -3, 20, 6);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(26, -2, 4, 4);
+  } else if (wid === 'machinegun') {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(8, -4, 22, 8);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(14, 3, 6, 6);
+  } else {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(10, -2, 14, 4);
+  }
+
+  // Muzzle Flash (Pixel Burst)
+  if (p.muzzleFlashTimer > 0) {
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(26, -5, 8, 10);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(28, -2, 6, 4);
+  }
+
+  const charSpr = getPixelSprite(p.characterId || 'male');
+  if (charSpr) {
+    const scale = p.vehicle ? 1.8 : 2.5;
+    const dw = charSpr.width * scale;
+    const dh = charSpr.height * scale;
+    ctx.drawImage(charSpr, -dw / 2, -dh / 2, dw, dh);
+  }
+
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawItemIndicators(toScreenX, toScreenY, viewW, viewH) {
+  const margin = 38;
+  for (const it of state.pickups) {
+    const sx = toScreenX(it.x);
+    const sy = toScreenY(it.y);
+    if (sx >= 20 && sx <= viewW - 20 && sy >= 20 && sy <= viewH - 20) continue;
+
+    const angle = Math.atan2(sy - viewH / 2, sx - viewW / 2);
+    const ix = clamp(sx, margin, viewW - margin);
+    const iy = clamp(sy, margin + 45, viewH - margin - 45);
+
+    ctx.save();
+    ctx.translate(ix, iy);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.strokeStyle = it.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(it.icon, 0, 1);
+
+    // Small direction tip
+    ctx.rotate(angle);
+    ctx.fillStyle = it.color;
+    ctx.beginPath();
+    ctx.moveTo(22, 0);
+    ctx.lineTo(15, -5);
+    ctx.lineTo(15, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function loop(now) {
+  if (!lastFrameTime) lastFrameTime = now;
+  const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
+
+  if (gameState === 'playing') {
+    update(dt);
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);

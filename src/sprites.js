@@ -1,0 +1,310 @@
+// 16-bit Top-Down Pixel Art Sprite Generator & Cache
+// 모든 스프라이트는 오른쪽(+X) 방향을 바라보는 기준으로 정의됩니다.
+
+const SPRITE_PALETTES = {
+  common: {
+    '.': null,
+    'k': '#0b0f17', // 외곽선 (진한 검정)
+    's': '#f5cba7', // 피부
+    'S': '#d4a373', // 피부 음영
+    'w': '#f8fafc', // 흰색 하이라이트
+    'r': '#ef4444', // 빨강
+    'R': '#991b1b', // 진빨강
+    'y': '#facc15', // 노랑
+    'Y': '#ca8a04', // 진노랑
+    'g': '#94a3b8', // 금속 밝음
+    'G': '#475569', // 금속 어두움
+    'b': '#38bdf8', // 파랑 밝음
+    'B': '#1d4ed8', // 파랑 어두움
+  },
+  male: {
+    'h': '#4a3222', // 머리/모자 어두움
+    'H': '#6b4c35', // 모자 챙
+    'c': '#1e3a5f', // 전술 조끼
+    'C': '#3b82f6', // 어깨/하이라이트
+    'p': '#1e293b', // 백팩
+  },
+  female: {
+    'h': '#b45309', // 포니테일 밝음
+    'H': '#78350f', // 포니테일 어두움
+    'c': '#9f1239', // 재킷
+    'C': '#f43f5e', // 재킷 하이라이트
+    'v': '#38bdf8', // 고글
+  },
+  cat: {
+    'o': '#f59e0b', // 치즈 태비 주황
+    'O': '#b45309', // 줄무늬 진주황
+    'f': '#fef3c7', // 크림색 배/주둥이
+    'p': '#f472b6', // 분홍 귀/코
+    'e': '#22c55e', // 초록 스카프
+    'E': '#15803d', // 진초록 스카프
+  },
+  zombie_normal: {
+    'z': '#4ade80', // 좀비 피부
+    'Z': '#166534', // 좀비 음영/머리
+    'j': '#334155', // 찢어진 옷
+    'J': '#1e293b',
+    'e': '#ef4444', // 붉은 눈
+  },
+  zombie_runner: {
+    'z': '#facc15',
+    'Z': '#854d0e',
+    'j': '#3f3f46',
+    'J': '#18181b',
+    'e': '#fef08a', // 노란 눈
+  },
+  zombie_brute: {
+    'z': '#f87171',
+    'Z': '#7f1d1d',
+    'j': '#450a0a',
+    'J': '#27272a',
+    'a': '#64748b', // 어깨 아머
+    'e': '#ef4444',
+  },
+  horse: {
+    'm': '#92400e', // 갈색 몸통
+    'M': '#78350f', // 어두운 갈색
+    'd': '#451a03', // 갈기/꼬리
+    'l': '#d97706', // 하이라이트
+    'a': '#b91c1c', // 안장
+  },
+  car: {
+    'c': '#2563eb', // 차체 파랑
+    'C': '#1e40af', // 차체 어두움
+    'l': '#60a5fa', // 차체 밝음
+    't': '#0f172a', // 타이어
+    'i': '#bae6fd', // 앞유리
+    'w': '#e2e8f0', // 레이싱 스트라이프
+  },
+  tank: {
+    't': '#1f2937', // 궤도
+    'T': '#111827', // 궤도 홈
+    'a': '#4d7c0f', // 장갑 녹색
+    'A': '#365314', // 장갑 어두움
+    'l': '#84cc16', // 장갑 하이라이트
+    'm': '#bef264', // 포신 끝
+  },
+};
+
+const SPRITE_MAPS = {
+  male: [
+    '......kkkk......',
+    '....kkCCCCkk....',
+    '...kppccccppk...',
+    '..kppccHHccssk..',
+    '..kpcchhhhcssk..',
+    '.kpccchhhhccssk.',
+    '.kpccchhhhsssek.',
+    '.kpccchhhhsssk..',
+    '.kpccchhhhsssek.',
+    '.kpccchhhhccssk.',
+    '..kpcchhhhcssk..',
+    '..kppccHHccssk..',
+    '...kppccccppk...',
+    '....kkCCCCkk....',
+    '......kkkk......',
+    '................',
+  ],
+  female: [
+    '......kkkk......',
+    '....kkCCCCkk....',
+    '...kHHccccppk...',
+    '..kHHhcHHccssk..',
+    '.kHHhhvvvvcssk..',
+    'kHHhhhvvvvsssek.',
+    'kHhhhhvvvvsssk..',
+    'kHhhhhvvvvsssk..',
+    'kHHhhhvvvvsssek.',
+    '.kHHhhvvvvcssk..',
+    '..kHHhcHHccssk..',
+    '...kHHccccppk...',
+    '....kkCCCCkk....',
+    '......kkkk......',
+    '................',
+    '................',
+  ],
+  cat: [
+    '....kk....kk....',
+    '...kpk....kpk...',
+    '..kOok....kOok..',
+    '..kOookkkkoOok..',
+    '.kOeeooooooeeOk.',
+    '.kOeeooOoooeeOk.',
+    'kOOeeooOooooffk.',
+    'kOOeeooooooffpk.',
+    'kOOeeooOooooffk.',
+    '.kOeeooOoooeeOk.',
+    '..kOookkkkoOok..',
+    '..kOok....kOok..',
+    '...kpk....kpk...',
+    '....kk....kk....',
+    '................',
+    '................',
+  ],
+  zombie_normal: [
+    '......kkkk......',
+    '....kkjjjjkk....',
+    '...kjjZZZZjjk...',
+    '..kjjZZZZZzzzk..',
+    '..kjZZZZZzzezk..',
+    '..kjZZZZZzzzzzk.',
+    '..kjZZZZZzzzzzzk',
+    '..kjZZZZZzzzzzk.',
+    '..kjZZZZZzzezk..',
+    '..kjjZZZZZzzzk..',
+    '...kjjZZZZjjk...',
+    '....kkjjjjkk....',
+    '......kkkk......',
+    '................',
+    '................',
+    '................',
+  ],
+  zombie_runner: [
+    '................',
+    '.....kkkkk......',
+    '...kkjjjjjkk....',
+    '..kjjZZZZZzzk...',
+    '..kjZZZZZzezzk..',
+    '..kjZZZZZzzzzzk.',
+    '..kjZZZZZzzzzzzk',
+    '..kjZZZZZzzzzzk.',
+    '..kjZZZZZzezzk..',
+    '..kjjZZZZZzzk...',
+    '...kkjjjjjkk....',
+    '.....kkkkk......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  zombie_brute: [
+    '......kkkkkk........',
+    '....kkaaaaaakk......',
+    '...kajjjjjjjjak.....',
+    '..kajjZZZZZZzzak....',
+    '..kajZZZZZZZzezzk...',
+    '.kkajZZZZZZZzzzzzk..',
+    '.kaajZZZZZZZzzzzzzk.',
+    '.kaajZZZZZZZzzzzzzzk',
+    '.kaajZZZZZZZzzzzzzk.',
+    '.kkajZZZZZZZzzzzzk..',
+    '..kajZZZZZZZzezzk...',
+    '..kajjZZZZZZzzak....',
+    '...kajjjjjjjjak.....',
+    '....kkaaaaaakk......',
+    '......kkkkkk........',
+    '....................',
+  ],
+  horse: [
+    '......kkkkkkkk........',
+    '....kkmMMMMMMmkk......',
+    '..kkmmddddddddmmkk....',
+    '.kdmmaaaaaaaammmmddk..',
+    'kddmmaaaaaaaammmmmdmk.',
+    'kddmmaaaaaaaammmmmdmmk',
+    'kddmmaaaaaaaammmmmdmk.',
+    '.kdmmaaaaaaaammmmddk..',
+    '..kkmmddddddddmmkk....',
+    '....kkmMMMMMMmkk......',
+    '......kkkkkkkk........',
+    '......................',
+  ],
+  car: [
+    '...kkkk........kkkk.....',
+    '..kttttkkkkkkkkttttk....',
+    '.kCcccccccccccccccCyk...',
+    '.kClccccccccciiiiiccyk..',
+    'kRCccwwwwwwwwiiiiiccck..',
+    'kRCccwwwwwwwwiiiiiccck..',
+    'kRCccwwwwwwwwiiiiiccck..',
+    'kRCccwwwwwwwwiiiiiccck..',
+    '.kClccccccccciiiiiccyk..',
+    '.kCcccccccccccccccCyk...',
+    '..kttttkkkkkkkkttttk....',
+    '...kkkk........kkkk.....',
+  ],
+  tank_hull: [
+    '.kkkkkkkkkkkkkkkkkkkk.',
+    'kTtTtTtTtTtTtTtTtTtTtk',
+    'kttttttttttttttttttttk',
+    'kAaaaaaaaaaaaaaaaaaaAk',
+    'kAlAAAAAAAAAAAAAAAAAlAk',
+    'kAlAAAAAAAAAAAAAAAAAlAk',
+    'kAlAAAAAAAAAAAAAAAAAlAk',
+    'kAlAAAAAAAAAAAAAAAAAlAk',
+    'kAaaaaaaaaaaaaaaaaaaAk',
+    'kttttttttttttttttttttk',
+    'kTtTtTtTtTtTtTtTtTtTtk',
+    '.kkkkkkkkkkkkkkkkkkkk.',
+  ],
+  tank_turret: [
+    '..kkkkkk..............',
+    '.kAAAAAAk.............',
+    'kAllllllAkkkkkkkkkkkk.',
+    'kAlAAAAAlAaaaaaaaaammk',
+    'kAlAAAAAlAaaaaaaaaammk',
+    'kAllllllAkkkkkkkkkkkk.',
+    '.kAAAAAAk.............',
+    '..kkkkkk..............',
+  ],
+};
+
+const spriteCache = new Map();
+
+function getPixelSprite(key, flash = false) {
+  const cacheKey = flash ? `${key}_flash` : key;
+  if (spriteCache.has(cacheKey)) {
+    return spriteCache.get(cacheKey);
+  }
+
+  const map = SPRITE_MAPS[key];
+  if (!map) return null;
+
+  const h = map.length;
+  const w = map[0].length;
+  const palKey = key.startsWith('tank') ? 'tank' : key;
+  const palette = { ...SPRITE_PALETTES.common, ...(SPRITE_PALETTES[palKey] || {}) };
+
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const sctx = c.getContext('2d');
+
+  for (let y = 0; y < h; y++) {
+    const row = map[y];
+    for (let x = 0; x < w; x++) {
+      const ch = row[x];
+      const color = palette[ch];
+      if (!color) continue;
+      sctx.fillStyle = flash ? (ch === 'k' ? '#fde047' : '#ffffff') : color;
+      sctx.fillRect(x, y, 1, 1);
+    }
+  }
+
+  spriteCache.set(cacheKey, c);
+  return c;
+}
+
+const CHARACTER_DEFS = {
+  male: {
+    id: 'male',
+    name: '택티컬 가이',
+    tag: 'SURVIVOR',
+    desc: '전술 조끼와 군모로 무장한 베테랑 생존자',
+    accent: '#38bdf8',
+  },
+  female: {
+    id: 'female',
+    name: '스카우트 걸',
+    tag: 'RUNNER',
+    desc: '전술 고글과 포니테일이 돋보이는 민첩한 정찰병',
+    accent: '#f43f5e',
+  },
+  cat: {
+    id: 'cat',
+    name: '전투 고양이',
+    tag: 'MEOW OPS',
+    desc: '뾰족한 귀와 스카프를 두른 용감한 치즈냥이',
+    accent: '#f59e0b',
+  },
+};
