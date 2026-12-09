@@ -84,6 +84,12 @@ const SPRITE_PALETTES = {
     'l': '#84cc16', // 장갑 하이라이트
     'm': '#bef264', // 포신 끝
   },
+  drone: {
+    'd': '#38bdf8', // 드론 본체
+    'D': '#0284c7', // 드론 음영
+    'p': '#e2e8f0', // 프로펠러
+    'c': '#fef08a', // 코어/렌즈
+  },
 };
 
 const SPRITE_MAPS = {
@@ -246,6 +252,17 @@ const SPRITE_MAPS = {
     'kAllllllAkkkkkkkkkkkk.',
     '.kAAAAAAk.............',
     '..kkkkkk..............',
+  ],
+  drone: [
+    'kpp..........ppk',
+    '.kpk..kkkk..kpk.',
+    '..kdkkddddkkdk..',
+    '...kddddddddk...',
+    '...kddccccddk...',
+    '...kddddddddk...',
+    '..kdkkDDDDkkdk..',
+    '.kpk..kkkk..kpk.',
+    'kpp..........ppk',
   ],
 };
 

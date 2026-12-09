@@ -29,6 +29,12 @@ const hudVehicleIcon = document.getElementById('hud-vehicle-icon');
 const hudVehicleName = document.getElementById('hud-vehicle-name');
 const hudVehicleHp = document.getElementById('hud-vehicle-hp');
 const hudVehicleBar = document.getElementById('hud-vehicle-bar');
+const dronePill = document.getElementById('drone-pill');
+const hudDroneTimer = document.getElementById('hud-drone-timer');
+const hudDroneBar = document.getElementById('hud-drone-bar');
+const scopePill = document.getElementById('scope-pill');
+const hudScopeTimer = document.getElementById('hud-scope-timer');
+const hudScopeBar = document.getElementById('hud-scope-bar');
 
 const startBestEl = document.getElementById('start-best');
 const gameoverBestEl = document.getElementById('gameover-best');
@@ -154,8 +160,21 @@ function createInitialState() {
     toastTimer: 0,
 
     nukePeaceTimer: 0,
+    scopeTimer: 0,
+    visionInner: BASE_VISION_INNER,
+    visionOuter: BASE_VISION_OUTER,
     zombieSpawnTimer: 0.4,
     itemSpawnTimer: 12.0,
+
+    drone: {
+      active: false,
+      timer: 0,
+      x: 0,
+      y: 0,
+      orbitAngle: 0,
+      fireTimer: 0,
+      aimAngle: 0,
+    },
 
     player: {
       x: 0,
@@ -177,6 +196,7 @@ function createInitialState() {
 
       vehicle: null,
       vehicleHp: 0,
+      vehicleTimer: 0,
       cannonTimer: 0,
       walkPhase: 0,
     },
@@ -333,17 +353,19 @@ function triggerGameOver() {
   updateBestDisplays();
 }
 
-// Item Spawning
+// Item Spawning (탱크/핵폭탄 드랍률 하향, 나머지 & 드론/망원경 상향)
 const PICKUP_POOL = [
-  { kind: 'weapon', sub: 'shotgun', weight: 22, icon: '💥', label: '샷건', color: '#fb923c' },
-  { kind: 'weapon', sub: 'flamethrower', weight: 18, icon: '🔥', label: '화염방사기', color: '#f97316' },
-  { kind: 'weapon', sub: 'machinegun', weight: 22, icon: '🧨', label: '기관총', color: '#38bdf8' },
-  { kind: 'vehicle', sub: 'horse', weight: 15, icon: '🐎', label: '말', color: '#fbbf24' },
-  { kind: 'vehicle', sub: 'car', weight: 13, icon: '🚗', label: '자동차', color: '#60a5fa' },
-  { kind: 'vehicle', sub: 'tank', weight: 8, icon: '🛡️', label: '탱크', color: '#a3e635' },
-  { kind: 'special', sub: 'bomb', weight: 12, icon: '💣', label: '폭탄', color: '#f87171' },
-  { kind: 'special', sub: 'nuke', weight: 5, icon: '☢️', label: '핵폭탄', color: '#fde047' },
-  { kind: 'repair', sub: 'repair', weight: 12, icon: '🔧', label: '수리 키트', color: '#4ade80' },
+  { kind: 'weapon', sub: 'shotgun', weight: 26, icon: '💥', label: '샷건', color: '#fb923c' },
+  { kind: 'weapon', sub: 'flamethrower', weight: 22, icon: '🔥', label: '화염방사기', color: '#f97316' },
+  { kind: 'weapon', sub: 'machinegun', weight: 26, icon: '🧨', label: '기관총', color: '#38bdf8' },
+  { kind: 'vehicle', sub: 'horse', weight: 18, icon: '🐎', label: '말', color: '#fbbf24' },
+  { kind: 'vehicle', sub: 'car', weight: 16, icon: '🚗', label: '자동차', color: '#60a5fa' },
+  { kind: 'vehicle', sub: 'tank', weight: 3, icon: '🛡️', label: '탱크', color: '#a3e635' },
+  { kind: 'support', sub: 'drone', weight: 17, icon: '🛸', label: '전투 드론', color: '#38bdf8' },
+  { kind: 'support', sub: 'scope', weight: 17, icon: '🔭', label: '망원경', color: '#4ade80' },
+  { kind: 'special', sub: 'bomb', weight: 15, icon: '💣', label: '폭탄', color: '#f87171' },
+  { kind: 'special', sub: 'nuke', weight: 2, icon: '☢️', label: '핵폭탄', color: '#fde047' },
+  { kind: 'repair', sub: 'repair', weight: 14, icon: '🔧', label: '수리 키트', color: '#4ade80' },
 ];
 
 function pickWeightedItem() {
@@ -691,11 +713,29 @@ function collectPickup(item) {
     const v = VEHICLES[item.sub];
     p.vehicle = v;
     p.vehicleHp = v.maxHp;
+    p.vehicleTimer = VEHICLE_DURATION;
     p.radius = v.radius;
     p.cannonTimer = 0.2;
     sound.playPickup('vehicle');
-    showToast(`${v.icon} ${v.name} 탑승! 속도 & 충돌 강화!`);
+    showToast(`${v.icon} ${v.name} 탑승! (30초 제한)`);
     addFloatingText(p.x, p.y - 26, `${v.icon} ${v.name}!`, item.color);
+  } else if (item.kind === 'support') {
+    sound.playPickup('weapon');
+    if (item.sub === 'drone') {
+      if (!state.drone.active) {
+        state.drone.x = p.x + 36;
+        state.drone.y = p.y - 36;
+      }
+      state.drone.active = true;
+      state.drone.timer = DRONE_DURATION;
+      state.drone.fireTimer = 0.1;
+      showToast(`🛸 전투 드론 출격! (${DRONE_DURATION}초간 함께 싸웁니다)`);
+      addFloatingText(p.x, p.y - 26, '🛸 DRONE ONLINE!', '#38bdf8');
+    } else if (item.sub === 'scope') {
+      state.scopeTimer = SCOPE_DURATION;
+      showToast(`🔭 망원경 장착! (${SCOPE_DURATION}초간 시야 대폭 확장)`);
+      addFloatingText(p.x, p.y - 26, '🔭 VISION UP!', '#4ade80');
+    }
   } else if (item.kind === 'repair') {
     sound.playPickup('heal');
     if (p.vehicle) {
@@ -823,6 +863,84 @@ function update(dt) {
       p.cannonTimer = fired ? VEHICLES.tank.cannonInterval : 0.15;
     }
   }
+
+  // 탈것 30초 제한시간 체크
+  if (p.vehicle) {
+    p.vehicleTimer -= dt;
+    if (p.vehicleTimer <= 0) {
+      const vName = p.vehicle.name;
+      p.vehicle = null;
+      p.vehicleHp = 0;
+      p.vehicleTimer = 0;
+      p.radius = PLAYER_RADIUS;
+      p.invulnTimer = 0.9;
+      showToast(`⏱️ ${vName} 탑승 시간이 만료되었습니다! (1방 즉사 주의)`, 2.2);
+    }
+  }
+
+  // 전투 드론 AI (플레이어 추적 & 자동 사격)
+  if (state.drone.active) {
+    const d = state.drone;
+    d.timer -= dt;
+    if (d.timer <= 0) {
+      d.active = false;
+      showToast('🛸 전투 드론 배터리가 소진되었습니다.', 1.8);
+    } else {
+      d.orbitAngle += dt * 2.2;
+      const targetX = p.x + Math.cos(d.orbitAngle) * 52;
+      const targetY = p.y + Math.sin(d.orbitAngle) * 52;
+      d.x += (targetX - d.x) * Math.min(1, dt * 8);
+      d.y += (targetY - d.y) * Math.min(1, dt * 8);
+
+      d.fireTimer -= dt;
+      if (d.fireTimer <= 0) {
+        let nearest = null;
+        let minD = 360;
+        for (let i = 0; i < state.zombies.length; i++) {
+          const z = state.zombies[i];
+          const distZ = Math.hypot(z.x - d.x, z.y - d.y);
+          if (distZ < minD) {
+            minD = distZ;
+            nearest = z;
+          }
+        }
+        if (nearest) {
+          const ang = Math.atan2(nearest.y - d.y, nearest.x - d.x);
+          d.aimAngle = ang;
+          state.bullets.push({
+            x: d.x + Math.cos(ang) * 10,
+            y: d.y + Math.sin(ang) * 10,
+            prevX: d.x,
+            prevY: d.y,
+            vx: Math.cos(ang) * 840,
+            vy: Math.sin(ang) * 840,
+            damage: 24,
+            rangeLeft: 380,
+            radius: 3.5,
+            color: '#22d3ee',
+            knockback: 55,
+            pierceLeft: 1,
+            isFlame: false,
+            isCannon: false,
+            hitIds: new Set(),
+          });
+          sound.playTone({ freq: 880, endFreq: 320, duration: 0.045, type: 'sine', gain: 0.03 });
+          d.fireTimer = 0.25;
+        } else {
+          d.fireTimer = 0.08;
+        }
+      }
+    }
+  }
+
+  // 망원경 시야 보간 (부드럽게 확장/축소)
+  if (state.scopeTimer > 0) {
+    state.scopeTimer = Math.max(0, state.scopeTimer - dt);
+  }
+  const targetInner = state.scopeTimer > 0 ? SCOPE_VISION_INNER : BASE_VISION_INNER;
+  const targetOuter = state.scopeTimer > 0 ? SCOPE_VISION_OUTER : BASE_VISION_OUTER;
+  state.visionInner += (targetInner - state.visionInner) * Math.min(1, dt * 4);
+  state.visionOuter += (targetOuter - state.visionOuter) * Math.min(1, dt * 4);
 
   // 4. Nuke Peace Timer & Zombie Spawning
   if (state.nukePeaceTimer > 0) {
@@ -1120,11 +1238,28 @@ function updateHUD() {
     vehiclePill.classList.remove('hidden');
     hudVehicleIcon.textContent = p.vehicle.icon;
     hudVehicleName.textContent = p.vehicle.name;
-    const pct = clamp((p.vehicleHp / p.vehicle.maxHp) * 100, 0, 100);
-    hudVehicleHp.textContent = `${Math.ceil(pct)}%`;
-    hudVehicleBar.style.width = `${pct}%`;
+    const hpPct = clamp((p.vehicleHp / p.vehicle.maxHp) * 100, 0, 100);
+    const timePct = clamp((p.vehicleTimer / VEHICLE_DURATION) * 100, 0, 100);
+    hudVehicleHp.textContent = `${Math.max(0, p.vehicleTimer).toFixed(1)}s · ${Math.ceil(hpPct)}%`;
+    hudVehicleBar.style.width = `${Math.min(hpPct, timePct)}%`;
   } else {
     vehiclePill.classList.add('hidden');
+  }
+
+  if (state.drone.active) {
+    dronePill.classList.remove('hidden');
+    hudDroneTimer.textContent = `${state.drone.timer.toFixed(1)}s`;
+    hudDroneBar.style.width = `${clamp((state.drone.timer / DRONE_DURATION) * 100, 0, 100)}%`;
+  } else {
+    dronePill.classList.add('hidden');
+  }
+
+  if (state.scopeTimer > 0) {
+    scopePill.classList.remove('hidden');
+    hudScopeTimer.textContent = `${state.scopeTimer.toFixed(1)}s`;
+    hudScopeBar.style.width = `${clamp((state.scopeTimer / SCOPE_DURATION) * 100, 0, 100)}%`;
+  } else {
+    scopePill.classList.add('hidden');
   }
 }
 
@@ -1318,6 +1453,11 @@ function render() {
   // Player / Vehicle
   drawPlayer(toScreenX(state.player.x), toScreenY(state.player.y));
 
+  // Companion Drone
+  if (state.drone.active) {
+    drawDrone(toScreenX(state.drone.x), toScreenY(state.drone.y));
+  }
+
   // Explosion Rings (Additive Glow)
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -1350,7 +1490,26 @@ function render() {
     ctx.restore();
   }
 
-  // Floating Texts
+  // Fog of War (일정 반경 밖을 가리는 짙은 안개)
+  {
+    const px = toScreenX(state.player.x);
+    const py = toScreenY(state.player.y);
+    const fogGrad = ctx.createRadialGradient(
+      px,
+      py,
+      state.visionInner,
+      px,
+      py,
+      state.visionOuter
+    );
+    fogGrad.addColorStop(0, 'rgba(5, 8, 14, 0)');
+    fogGrad.addColorStop(0.6, 'rgba(5, 8, 14, 0.72)');
+    fogGrad.addColorStop(1, 'rgba(5, 8, 14, 0.96)');
+    ctx.fillStyle = fogGrad;
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
+
+  // Floating Texts (rendered above fog for readability)
   for (const ft of state.floatingTexts) {
     const sx = toScreenX(ft.x);
     const sy = toScreenY(ft.y);
@@ -1366,20 +1525,6 @@ function render() {
     ctx.restore();
   }
 
-  // Subtle Atmospheric Vignette
-  const vig = ctx.createRadialGradient(
-    viewW / 2,
-    viewH / 2,
-    Math.min(viewW, viewH) * 0.34,
-    viewW / 2,
-    viewH / 2,
-    Math.max(viewW, viewH) * 0.78
-  );
-  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  vig.addColorStop(1, 'rgba(4, 6, 10, 0.45)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, viewW, viewH);
-
   // Off-screen item indicators
   drawItemIndicators(toScreenX, toScreenY, viewW, viewH);
 
@@ -1391,6 +1536,29 @@ function render() {
     ctx.fillRect(0, 0, viewW, viewH);
     ctx.restore();
   }
+}
+
+function drawDrone(sx, sy) {
+  const d = state.drone;
+  const hover = Math.sin(state.elapsed * 8) * 3;
+  const spr = getPixelSprite('drone');
+
+  ctx.save();
+  ctx.translate(Math.round(sx), Math.round(sy + hover));
+  ctx.imageSmoothingEnabled = false;
+
+  // Ground shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fillRect(-8, 14 - hover, 16, 5);
+
+  ctx.rotate(d.aimAngle);
+  if (spr) {
+    const scale = 2.1;
+    const dw = spr.width * scale;
+    const dh = spr.height * scale;
+    ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
+  }
+  ctx.restore();
 }
 
 function drawZombie(z, sx, sy) {

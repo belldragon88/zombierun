@@ -78,10 +78,36 @@
         <div class="pill-info">
           <div class="pill-top">
             <span id="hud-vehicle-name">자동차</span>
-            <span id="hud-vehicle-hp">100%</span>
+            <span id="hud-vehicle-hp">30.0s</span>
           </div>
           <div class="progress-track">
             <div id="hud-vehicle-bar" class="progress-fill vehicle-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="drone-pill" class="status-pill hidden">
+        <span class="pill-icon">🛸</span>
+        <div class="pill-info">
+          <div class="pill-top">
+            <span>전투 드론</span>
+            <span id="hud-drone-timer">25.0s</span>
+          </div>
+          <div class="progress-track">
+            <div id="hud-drone-bar" class="progress-fill weapon-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="scope-pill" class="status-pill hidden">
+        <span class="pill-icon">🔭</span>
+        <div class="pill-info">
+          <div class="pill-top">
+            <span>망원경 시야</span>
+            <span id="hud-scope-timer">25.0s</span>
+          </div>
+          <div class="progress-track">
+            <div id="hud-scope-bar" class="progress-fill hp-fill"></div>
           </div>
         </div>
       </div>
@@ -128,8 +154,8 @@
             <div class="guide-desc">샷건 · 화염방사기 · 기관총<br />획득 시 일정 시간 화력 폭주!</div>
           </div>
           <div class="guide-item">
-            <div class="guide-title">🐎 탈것</div>
-            <div class="guide-desc">말 · 자동차 · 탱크<br />속도 증가 &amp; 좀비 뭉개기!</div>
+            <div class="guide-title">🐎 탈것 &amp; 서포트</div>
+            <div class="guide-desc">말·차·탱크(30초 제한)<br />전투 드론 · 망원경(시야 확장)</div>
           </div>
           <div class="guide-item">
             <div class="guide-title">💣 특수무기</div>
