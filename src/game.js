@@ -35,6 +35,9 @@ const hudDroneBar = document.getElementById('hud-drone-bar');
 const scopePill = document.getElementById('scope-pill');
 const hudScopeTimer = document.getElementById('hud-scope-timer');
 const hudScopeBar = document.getElementById('hud-scope-bar');
+const allyPill = document.getElementById('ally-pill');
+const hudAllyCount = document.getElementById('hud-ally-count');
+const hudAllyBar = document.getElementById('hud-ally-bar');
 
 const startBestEl = document.getElementById('start-best');
 const gameoverBestEl = document.getElementById('gameover-best');
@@ -189,7 +192,7 @@ function createInitialState() {
       invulnTimer: 0,
       escapeAngle: 0,
 
-      weapon: WEAPONS.pistol,
+      weapon: WEAPONS.machinegun,
       weaponTimer: 0,
       fireTimer: 0,
       muzzleFlashTimer: 0,
@@ -201,6 +204,8 @@ function createInitialState() {
       walkPhase: 0,
     },
 
+    allies: [],
+    beams: [],
     zombies: [],
     bullets: [],
     pickups: [],
@@ -353,19 +358,21 @@ function triggerGameOver() {
   updateBestDisplays();
 }
 
-// Item Spawning (탱크/핵폭탄 드랍률 하향, 나머지 & 드론/망원경 상향)
+// Item Spawning (기본무기=기관총, 드랍무기=화염/샷건/로켓/레일건, 부상자=동료 합류)
 const PICKUP_POOL = [
-  { kind: 'weapon', sub: 'shotgun', weight: 26, icon: '💥', label: '샷건', color: '#fb923c' },
-  { kind: 'weapon', sub: 'flamethrower', weight: 22, icon: '🔥', label: '화염방사기', color: '#f97316' },
-  { kind: 'weapon', sub: 'machinegun', weight: 26, icon: '🧨', label: '기관총', color: '#38bdf8' },
-  { kind: 'vehicle', sub: 'horse', weight: 18, icon: '🐎', label: '말', color: '#fbbf24' },
-  { kind: 'vehicle', sub: 'car', weight: 16, icon: '🚗', label: '자동차', color: '#60a5fa' },
+  { kind: 'weapon', sub: 'shotgun', weight: 22, icon: '💥', label: '샷건', color: '#fb923c' },
+  { kind: 'weapon', sub: 'flamethrower', weight: 20, icon: '🔥', label: '화염방사기', color: '#f97316' },
+  { kind: 'weapon', sub: 'rocket', weight: 18, icon: '🚀', label: '로켓런처', color: '#ef4444' },
+  { kind: 'weapon', sub: 'railgun', weight: 16, icon: '⚡', label: '레일건', color: '#38bdf8' },
+  { kind: 'ally', sub: 'wounded', weight: 20, icon: '🆘', label: '부상자', color: '#4ade80' },
+  { kind: 'vehicle', sub: 'horse', weight: 16, icon: '🐎', label: '말', color: '#fbbf24' },
+  { kind: 'vehicle', sub: 'car', weight: 14, icon: '🚗', label: '자동차', color: '#60a5fa' },
   { kind: 'vehicle', sub: 'tank', weight: 3, icon: '🛡️', label: '탱크', color: '#a3e635' },
-  { kind: 'support', sub: 'drone', weight: 17, icon: '🛸', label: '전투 드론', color: '#38bdf8' },
-  { kind: 'support', sub: 'scope', weight: 17, icon: '🔭', label: '망원경', color: '#4ade80' },
-  { kind: 'special', sub: 'bomb', weight: 15, icon: '💣', label: '폭탄', color: '#f87171' },
+  { kind: 'support', sub: 'drone', weight: 15, icon: '🛸', label: '전투 드론', color: '#38bdf8' },
+  { kind: 'support', sub: 'scope', weight: 15, icon: '🔭', label: '망원경', color: '#4ade80' },
+  { kind: 'special', sub: 'bomb', weight: 14, icon: '💣', label: '폭탄', color: '#f87171' },
   { kind: 'special', sub: 'nuke', weight: 2, icon: '☢️', label: '핵폭탄', color: '#fde047' },
-  { kind: 'repair', sub: 'repair', weight: 14, icon: '🔧', label: '수리 키트', color: '#4ade80' },
+  { kind: 'repair', sub: 'repair', weight: 12, icon: '🔧', label: '수리 키트', color: '#4ade80' },
 ];
 
 function pickWeightedItem() {
@@ -633,6 +640,46 @@ function firePlayerWeapon() {
     });
   }
 
+  if (w.isRailgun) {
+    // 레일건: 직선 경로 위 모든 좀비를 일렬 관통!
+    const sx = p.x + Math.cos(baseAngle) * (p.radius + 8);
+    const sy = p.y + Math.sin(baseAngle) * (p.radius + 8);
+    const ex = sx + Math.cos(baseAngle) * w.range;
+    const ey = sy + Math.sin(baseAngle) * w.range;
+    const dx = ex - sx;
+    const dy = ey - sy;
+    const lenSq = dx * dx + dy * dy || 1;
+
+    for (let j = state.zombies.length - 1; j >= 0; j--) {
+      const z = state.zombies[j];
+      const t = clamp(((z.x - sx) * dx + (z.y - sy) * dy) / lenSq, 0, 1);
+      const projX = sx + t * dx;
+      const projY = sy + t * dy;
+      const d = Math.hypot(z.x - projX, z.y - projY);
+      if (d <= z.radius + 14) {
+        damageZombie(
+          j,
+          w.damage,
+          Math.cos(baseAngle) * w.knockback,
+          Math.sin(baseAngle) * w.knockback
+        );
+      }
+    }
+
+    state.beams.push({
+      x1: sx,
+      y1: sy,
+      x2: ex,
+      y2: ey,
+      color: '#38bdf8',
+      life: 0.2,
+      maxLife: 0.2,
+    });
+    addShake(4, 0.08);
+    sound.playShoot(w.id);
+    return true;
+  }
+
   for (let i = 0; i < w.pellets; i++) {
     const angle = baseAngle + randRange(-w.spread * 0.5, w.spread * 0.5);
     state.bullets.push({
@@ -649,7 +696,8 @@ function firePlayerWeapon() {
       knockback: w.knockback,
       pierceLeft: w.pierce,
       isFlame: Boolean(w.isFlame),
-      isCannon: false,
+      isCannon: Boolean(w.isRocket),
+      blastRadius: w.blastRadius || 0,
       hitIds: new Set(),
     });
   }
@@ -735,6 +783,24 @@ function collectPickup(item) {
       state.scopeTimer = SCOPE_DURATION;
       showToast(`🔭 망원경 장착! (${SCOPE_DURATION}초간 시야 대폭 확장)`);
       addFloatingText(p.x, p.y - 26, '🔭 VISION UP!', '#4ade80');
+    }
+  } else if (item.kind === 'ally') {
+    sound.playPickup('vehicle');
+    if (state.allies.length < 6) {
+      state.allies.push({
+        x: item.x,
+        y: item.y,
+        radius: 13,
+        aimAngle: p.aimAngle,
+        fireTimer: randRange(0.05, 0.25),
+        muzzleFlashTimer: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+      });
+      showToast(`🤝 부상자 구출! 권총 동료가 합류했습니다! (총 ${state.allies.length}명)`);
+      addFloatingText(p.x, p.y - 26, '🤝 +1 ALLY!', '#4ade80');
+    } else {
+      state.score += 150;
+      addFloatingText(p.x, p.y - 26, '🤝 SQUAD FULL +150!', '#4ade80');
     }
   } else if (item.kind === 'repair') {
     sound.playPickup('heal');
@@ -841,12 +907,12 @@ function update(dt) {
   if (p.muzzleFlashTimer > 0) p.muzzleFlashTimer -= dt;
 
   // 3. Weapon & Vehicle Timers + Auto Random Shooting
-  if (p.weapon.id !== 'pistol') {
+  if (p.weapon.id !== 'machinegun') {
     p.weaponTimer -= dt;
     if (p.weaponTimer <= 0) {
-      p.weapon = WEAPONS.pistol;
+      p.weapon = WEAPONS.machinegun;
       p.weaponTimer = 0;
-      showToast('🔫 기본 권총으로 전환되었습니다.', 1.6);
+      showToast('🔫 기본 기관총으로 전환되었습니다.', 1.6);
     }
   }
 
@@ -929,6 +995,73 @@ function update(dt) {
         } else {
           d.fireTimer = 0.08;
         }
+      }
+    }
+  }
+
+  // 동료(구출된 생존자) AI: 플레이어 추적 & 권총 자동 사격
+  for (let i = 0; i < state.allies.length; i++) {
+    const a = state.allies[i];
+    if (a.muzzleFlashTimer > 0) a.muzzleFlashTimer -= dt;
+
+    // 플레이어 뒤쪽 부채꼴 대형으로 따라다님
+    const formAngle = p.moveAngle + Math.PI + (i - (state.allies.length - 1) / 2) * 0.65;
+    const formDist = 38 + Math.floor(i / 3) * 26;
+    const targetX = p.x + Math.cos(formAngle) * formDist;
+    const targetY = p.y + Math.sin(formAngle) * formDist;
+    const dx = targetX - a.x;
+    const dy = targetY - a.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > 450) {
+      // 너무 멀어지면 플레이어 근처로 복귀
+      a.x = targetX;
+      a.y = targetY;
+    } else if (dist > 6) {
+      const spd = Math.min(dist * 5.5, PLAYER_BASE_SPEED * (p.vehicle ? p.vehicle.speedMult : 1.05));
+      a.x += (dx / dist) * spd * dt;
+      a.y += (dy / dist) * spd * dt;
+      a.walkPhase += dt * 11;
+    }
+    resolveWorldCollision(a, a.radius);
+
+    // 권총 자동 사격
+    a.fireTimer -= dt;
+    if (a.fireTimer <= 0) {
+      let nearest = null;
+      let minD = ALLY_PISTOL.range;
+      for (let j = 0; j < state.zombies.length; j++) {
+        const z = state.zombies[j];
+        const dz = Math.hypot(z.x - a.x, z.y - a.y);
+        if (dz < minD) {
+          minD = dz;
+          nearest = z;
+        }
+      }
+      if (nearest) {
+        const ang = Math.atan2(nearest.y - a.y, nearest.x - a.x);
+        a.aimAngle = ang;
+        a.muzzleFlashTimer = 0.05;
+        state.bullets.push({
+          x: a.x + Math.cos(ang) * 12,
+          y: a.y + Math.sin(ang) * 12,
+          prevX: a.x + Math.cos(ang) * 6,
+          prevY: a.y + Math.sin(ang) * 6,
+          vx: Math.cos(ang) * ALLY_PISTOL.bulletSpeed,
+          vy: Math.sin(ang) * ALLY_PISTOL.bulletSpeed,
+          damage: ALLY_PISTOL.damage,
+          rangeLeft: ALLY_PISTOL.range,
+          radius: 3.5,
+          color: ALLY_PISTOL.color,
+          knockback: ALLY_PISTOL.knockback,
+          pierceLeft: 1,
+          isFlame: false,
+          isCannon: false,
+          hitIds: new Set(),
+        });
+        a.fireTimer = ALLY_PISTOL.fireInterval;
+      } else {
+        a.fireTimer = 0.1;
       }
     }
   }
@@ -1100,14 +1233,51 @@ function update(dt) {
           p.invulnTimer = 0.9;
         }
       } else if (p.invulnTimer <= 0) {
-        // 탈것 미탑승 시 1방 즉사!
-        p.hp = 0;
-        sound.playHit();
-        addShake(14, 0.35);
-        state.flashColor = '#ef4444';
-        state.flashAlpha = 0.55;
-        triggerGameOver();
-        return;
+        if (state.allies.length > 0) {
+          // 동료가 목숨을 대신해 먼저 희생!
+          const sacrificed = state.allies.pop();
+          p.invulnTimer = 1.1;
+          sound.playHit();
+          addShake(10, 0.25);
+          state.flashColor = '#ef4444';
+          state.flashAlpha = 0.38;
+
+          // 희생된 동료 위치에 피 파티클 & 데칼
+          if (state.decals.length < 180) {
+            state.decals.push({ x: sacrificed.x, y: sacrificed.y, radius: 16, alpha: 0.55 });
+          }
+          for (let k = 0; k < 12; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = randRange(50, 190);
+            state.particles.push({
+              x: sacrificed.x,
+              y: sacrificed.y,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              radius: randRange(3, 5.5),
+              color: '#ef4444',
+              life: randRange(0.25, 0.5),
+              maxLife: 0.5,
+            });
+          }
+
+          addFloatingText(p.x, p.y - 28, '💔 동료 희생!', '#f87171');
+          showToast(
+            state.allies.length > 0
+              ? `💔 동료가 대신 물렸습니다! (남은 동료 ${state.allies.length}명)`
+              : '⚠️ 마지막 동료가 희생했습니다! 다음 피격 시 즉사합니다!',
+            2.4
+          );
+        } else {
+          // 탈것 미탑승 & 동료 없음 -> 1방 즉사!
+          p.hp = 0;
+          sound.playHit();
+          addShake(14, 0.35);
+          state.flashColor = '#ef4444';
+          state.flashAlpha = 0.55;
+          triggerGameOver();
+          return;
+        }
       }
     }
   }
@@ -1171,6 +1341,11 @@ function update(dt) {
     if (r.life <= 0) state.rings.splice(i, 1);
   }
 
+  for (let i = state.beams.length - 1; i >= 0; i--) {
+    state.beams[i].life -= dt;
+    if (state.beams[i].life <= 0) state.beams.splice(i, 1);
+  }
+
   for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
     const ft = state.floatingTexts[i];
     ft.y -= 32 * dt;
@@ -1219,6 +1394,9 @@ function updateHUD() {
   if (p.vehicle) {
     hudHpText.textContent = 'PROTECTED (탑승중)';
     hudHpBar.style.width = '100%';
+  } else if (state.allies.length > 0) {
+    hudHpText.textContent = `1 + 동료 ${state.allies.length}명`;
+    hudHpBar.style.width = '100%';
   } else {
     hudHpText.textContent = p.hp > 0 ? '1 HIT (즉사)' : 'DEAD';
     hudHpBar.style.width = p.hp > 0 ? '100%' : '0%';
@@ -1226,12 +1404,20 @@ function updateHUD() {
 
   hudWeaponIcon.textContent = p.weapon.icon;
   hudWeaponName.textContent = p.weapon.name;
-  if (p.weapon.id === 'pistol') {
+  if (p.weapon.id === 'machinegun') {
     hudWeaponTimer.textContent = '∞';
     hudWeaponBar.style.width = '100%';
   } else {
     hudWeaponTimer.textContent = `${p.weaponTimer.toFixed(1)}s`;
     hudWeaponBar.style.width = `${clamp((p.weaponTimer / p.weapon.duration) * 100, 0, 100)}%`;
+  }
+
+  if (state.allies.length > 0) {
+    allyPill.classList.remove('hidden');
+    hudAllyCount.textContent = `${state.allies.length}명`;
+    hudAllyBar.style.width = `${clamp((state.allies.length / 6) * 100, 0, 100)}%`;
+  } else {
+    allyPill.classList.add('hidden');
   }
 
   if (p.vehicle) {
@@ -1368,10 +1554,21 @@ function render() {
     ctx.fill();
     ctx.stroke();
 
-    ctx.font = '19px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(it.icon, sx, sy + 1);
+    if (it.kind === 'ally') {
+      const wSpr = getPixelSprite('wounded');
+      if (wSpr) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(wSpr, sx - 18, sy - 12, 36, 22);
+      }
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🆘', sx, sy - 16);
+    } else {
+      ctx.font = '19px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(it.icon, sx, sy + 1);
+    }
     ctx.restore();
   }
 
@@ -1449,6 +1646,35 @@ function render() {
     }
   }
   ctx.restore();
+
+  // Railgun Beams (Additive Glow)
+  if (state.beams.length > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const bm of state.beams) {
+      const a = clamp(bm.life / bm.maxLife, 0, 1);
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 10 * a + 2;
+      ctx.beginPath();
+      ctx.moveTo(toScreenX(bm.x1), toScreenY(bm.y1));
+      ctx.lineTo(toScreenX(bm.x2), toScreenY(bm.y2));
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3 * a + 1;
+      ctx.beginPath();
+      ctx.moveTo(toScreenX(bm.x1), toScreenY(bm.y1));
+      ctx.lineTo(toScreenX(bm.x2), toScreenY(bm.y2));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Allies (Rescued Survivors with Pistols)
+  for (const al of state.allies) {
+    drawAlly(al, toScreenX(al.x), toScreenY(al.y));
+  }
 
   // Player / Vehicle
   drawPlayer(toScreenX(state.player.x), toScreenY(state.player.y));
@@ -1536,6 +1762,32 @@ function render() {
     ctx.fillRect(0, 0, viewW, viewH);
     ctx.restore();
   }
+}
+
+function drawAlly(al, sx, sy) {
+  const spr = getPixelSprite('ally');
+  ctx.save();
+  ctx.translate(Math.round(sx), Math.round(sy));
+  ctx.imageSmoothingEnabled = false;
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  ctx.fillRect(-10, 4, 20, 8);
+
+  ctx.rotate(al.aimAngle);
+  // 권총
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(8, -2, 11, 4);
+  if (al.muzzleFlashTimer > 0) {
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(19, -3, 5, 6);
+  }
+  if (spr) {
+    const scale = 2.2;
+    const dw = spr.width * scale;
+    const dh = spr.height * scale;
+    ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
+  }
+  ctx.restore();
 }
 
 function drawDrone(sx, sy) {
@@ -1689,14 +1941,22 @@ function drawPlayer(sx, sy) {
     ctx.fillRect(8, -3, 20, 6);
     ctx.fillStyle = '#f97316';
     ctx.fillRect(26, -2, 4, 4);
-  } else if (wid === 'machinegun') {
+  } else if (wid === 'rocket') {
+    ctx.fillStyle = '#3f6212';
+    ctx.fillRect(-4, -5, 28, 10);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(22, -4, 5, 8);
+  } else if (wid === 'railgun') {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(6, -4, 24, 8);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(12, -2, 18, 4);
+  } else {
+    // 기본 기관총
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(8, -4, 22, 8);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(14, 3, 6, 6);
-  } else {
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(10, -2, 14, 4);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(14, 3, 6, 5);
   }
 
   // Muzzle Flash (Pixel Burst)

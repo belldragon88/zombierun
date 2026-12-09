@@ -77,6 +77,12 @@ class SoundEngine {
     } else if (weaponId === 'shotgun') {
       this.playNoise({ duration: 0.14, filterFreq: 1100, gain: 0.13 });
       this.playTone({ freq: 240, endFreq: 60, duration: 0.12, type: 'square', gain: 0.08 });
+    } else if (weaponId === 'rocket') {
+      this.playNoise({ duration: 0.22, filterFreq: 500, gain: 0.14 });
+      this.playTone({ freq: 180, endFreq: 50, duration: 0.2, type: 'sawtooth', gain: 0.1 });
+    } else if (weaponId === 'railgun') {
+      this.playTone({ freq: 1100, endFreq: 220, duration: 0.18, type: 'sawtooth', gain: 0.12 });
+      this.playTone({ freq: 440, endFreq: 110, duration: 0.2, type: 'sine', gain: 0.1 });
     } else if (weaponId === 'flamethrower') {
       const now = performance.now();
       if (now - this.lastFlameAt > 110) {

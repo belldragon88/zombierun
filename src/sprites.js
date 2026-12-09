@@ -90,6 +90,16 @@ const SPRITE_PALETTES = {
     'p': '#e2e8f0', // 프로펠러
     'c': '#fef08a', // 코어/렌즈
   },
+  ally: {
+    'h': '#334155', // 모자/머리
+    'c': '#15803d', // 초록 조끼
+    'C': '#4ade80', // 하이라이트
+  },
+  wounded: {
+    'c': '#475569', // 옷
+    'b': '#ef4444', // 붕대/피
+    'w': '#f8fafc', // 붕대 흰색
+  },
 };
 
 const SPRITE_MAPS = {
@@ -263,6 +273,29 @@ const SPRITE_MAPS = {
     '..kdkkDDDDkkdk..',
     '.kpk..kkkk..kpk.',
     'kpp..........ppk',
+  ],
+  ally: [
+    '.....kkkk.....',
+    '...kkCCCCkk...',
+    '..kcccccccck..',
+    '.kcchhhhccssk.',
+    '.kcchhhhsssek.',
+    '.kcchhhhsssk..',
+    '.kcchhhhsssek.',
+    '..kcccccccck..',
+    '...kkCCCCkk...',
+    '.....kkkk.....',
+  ],
+  wounded: [
+    '....kkkk......',
+    '..kkwwwwkk....',
+    '.kwwbccccck...',
+    'ksswhhccccck..',
+    'ksswhhccbwwk..',
+    'ksswhhccccck..',
+    '.kwwbccccck...',
+    '..kkwwwwkk....',
+    '....kkkk......',
   ],
 };
 
