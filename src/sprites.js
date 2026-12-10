@@ -44,6 +44,8 @@ const SPRITE_PALETTES = {
     'Z': '#166534', // 좀비 음영/머리
     'j': '#334155', // 찢어진 옷
     'J': '#1e293b',
+    'b': '#991b1b', // 피 얼룩
+    'f': '#0f172a', // 발/부츠
     'e': '#ef4444', // 붉은 눈
   },
   zombie_runner: {
@@ -51,6 +53,8 @@ const SPRITE_PALETTES = {
     'Z': '#854d0e',
     'j': '#3f3f46',
     'J': '#18181b',
+    'b': '#b91c1c',
+    'f': '#0f172a',
     'e': '#fef08a', // 노란 눈
   },
   zombie_brute: {
@@ -59,6 +63,8 @@ const SPRITE_PALETTES = {
     'j': '#450a0a',
     'J': '#27272a',
     'a': '#64748b', // 어깨 아머
+    'b': '#ef4444',
+    'f': '#0f172a',
     'e': '#ef4444',
   },
   zombie_boss: {
@@ -167,55 +173,109 @@ const SPRITE_MAPS = {
     '................',
     '................',
   ],
-  zombie_normal: [
+  zombie_normal_w0: [
     '......kkkk......',
     '....kkjjjjkk....',
     '...kjjZZZZjjk...',
-    '..kjjZZZZZzzzk..',
-    '..kjZZZZZzzezk..',
-    '..kjZZZZZzzzzzk.',
+    '..kjjZZZZZzzbkk.',
+    '.kffZZZZZzzezbbk',
     '..kjZZZZZzzzzzzk',
     '..kjZZZZZzzzzzk.',
-    '..kjZZZZZzzezk..',
-    '..kjjZZZZZzzzk..',
-    '...kjjZZZZjjk...',
+    '..kjjZZZZzzzzk..',
+    '...kjjZZZzezk...',
+    '..kjjZZZZZzzk...',
+    '.kffjjZZZZjjk...',
     '....kkjjjjkk....',
     '......kkkk......',
     '................',
     '................',
     '................',
   ],
-  zombie_runner: [
-    '................',
-    '.....kkkkk......',
-    '...kkjjjjjkk....',
+  zombie_normal_w1: [
+    '......kkkk......',
+    '....kkjjjjkk....',
+    '.kffjjZZZZjjk...',
     '..kjjZZZZZzzk...',
-    '..kjZZZZZzezzk..',
+    '..kjZZZZZzzezk..',
+    '..kjZZZZZzzzzk..',
     '..kjZZZZZzzzzzk.',
     '..kjZZZZZzzzzzzk',
+    '..kjZZZZZzzezbbk',
+    '..kjjZZZZZzzbkk.',
+    '...kjjZZZZjjk...',
+    '.kffkkjjjjkk....',
+    '......kkkk......',
+    '................',
+    '................',
+    '................',
+  ],
+  zombie_runner_w0: [
+    '................',
+    '.....kkkkk......',
+    '..kffjjjjjkk....',
+    '..kjjZZZZZzzbkk.',
+    '..kjZZZZZzezzbbk',
+    '..kjZZZZZzzzzzzk',
     '..kjZZZZZzzzzzk.',
-    '..kjZZZZZzezzk..',
+    '..kjZZZZZzzzzk..',
+    '..kjZZZZZzezk...',
     '..kjjZZZZZzzk...',
-    '...kkjjjjjkk....',
+    '...kffjjjjjkk...',
     '.....kkkkk......',
     '................',
     '................',
     '................',
     '................',
   ],
-  zombie_brute: [
+  zombie_runner_w1: [
+    '................',
+    '.....kkkkk......',
+    '...kffjjjjkk....',
+    '..kjjZZZZZzzk...',
+    '..kjZZZZZzezk...',
+    '..kjZZZZZzzzzk..',
+    '..kjZZZZZzzzzzk.',
+    '..kjZZZZZzzzzzzk',
+    '..kjZZZZZzezzbbk',
+    '..kjjZZZZZzzbkk.',
+    '..kffjjjjjkk....',
+    '.....kkkkk......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  zombie_brute_w0: [
+    '......kkkkkk........',
+    '....kkaaaaaakk......',
+    '..kffajjjjjjjak.....',
+    '..kajjZZZZZZzzbkk...',
+    '..kajZZZZZZZzezbbk..',
+    '.kkajZZZZZZZzzzzzzk.',
+    '.kaajZZZZZZZzzzzzzzk',
+    '.kaajZZZZZZZzzzzzzk.',
+    '.kaajZZZZZZZzzzzzk..',
+    '.kkajZZZZZZZzzzk....',
+    '..kajZZZZZZZzezk....',
+    '..kajjZZZZZZzzak....',
+    '..kffajjjjjjjak.....',
+    '....kkaaaaaakk......',
+    '......kkkkkk........',
+    '....................',
+  ],
+  zombie_brute_w1: [
     '......kkkkkk........',
     '....kkaaaaaakk......',
     '...kajjjjjjjjak.....',
-    '..kajjZZZZZZzzak....',
-    '..kajZZZZZZZzezzk...',
-    '.kkajZZZZZZZzzzzzk..',
-    '.kaajZZZZZZZzzzzzzk.',
+    '..kffjZZZZZZzzak....',
+    '..kajZZZZZZZzezk....',
+    '.kkajZZZZZZZzzzzk...',
+    '.kaajZZZZZZZzzzzzk..',
     '.kaajZZZZZZZzzzzzzzk',
     '.kaajZZZZZZZzzzzzzk.',
-    '.kkajZZZZZZZzzzzzk..',
-    '..kajZZZZZZZzezzk...',
-    '..kajjZZZZZZzzak....',
+    '.kkajZZZZZZZzzzzbbk.',
+    '..kajZZZZZZZzezbkk..',
+    '..kffjZZZZZZzzak....',
     '...kajjjjjjjjak.....',
     '....kkaaaaaakk......',
     '......kkkkkk........',
@@ -342,7 +402,9 @@ function getPixelSprite(key, flash = false) {
 
   const h = map.length;
   const w = map[0].length;
-  const palKey = key.startsWith('tank') ? 'tank' : key;
+  const palKey = key.startsWith('tank')
+    ? 'tank'
+    : key.replace(/_w[01]$/, '');
   const palette = { ...SPRITE_PALETTES.common, ...(SPRITE_PALETTES[palKey] || {}) };
 
   const c = document.createElement('canvas');

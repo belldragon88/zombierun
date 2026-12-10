@@ -11,6 +11,14 @@ const BOMB_BLAST_RADIUS = 340;
 const VEHICLE_DURATION = 30; // 탈것 탑승 제한시간 30초
 const BOSS_INTERVAL = 120; // 2분(120초)마다 보스전 발동
 const BOSS_COOLDOWN_DURATION = 15; // 보스 처치 후 15초 휴식 쿨타임
+const BOSS_BASE_HP = 3000;
+const BOSS_HP_STEP = 2000;
+
+const CHARACTER_TRAITS = {
+  male: { defaultWeapon: 'machinegun', speedMult: 1.0 },
+  female: { defaultWeapon: 'dual_pistol', speedMult: 1.04 },
+  cat: { defaultWeapon: 'pistol', speedMult: 1.28 },
+};
 
 const BASE_VISION_INNER = 285;
 const BASE_VISION_OUTER = 430;
@@ -35,6 +43,42 @@ const WEAPONS = {
     radius: 4,
     knockback: 55,
     pierce: 1,
+    isDefault: true,
+  },
+  dual_pistol: {
+    id: 'dual_pistol',
+    name: '쌍권총',
+    icon: '🔫',
+    duration: Infinity,
+    fireInterval: 0.28,
+    bulletSpeed: 790,
+    damage: 24,
+    pellets: 1,
+    spread: 0.06,
+    range: 480,
+    color: '#f472b6',
+    radius: 4,
+    knockback: 65,
+    pierce: 1,
+    isDual: true,
+    isDefault: true,
+  },
+  pistol: {
+    id: 'pistol',
+    name: '고속 권총',
+    icon: '🔫',
+    duration: Infinity,
+    fireInterval: 0.25,
+    bulletSpeed: 780,
+    damage: 27,
+    pellets: 1,
+    spread: 0.05,
+    range: 460,
+    color: '#fbbf24',
+    radius: 4,
+    knockback: 70,
+    pierce: 1,
+    isDefault: true,
   },
   shotgun: {
     id: 'shotgun',

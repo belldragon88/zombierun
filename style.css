@@ -193,35 +193,67 @@ body {
   inset: 0;
   pointer-events: none;
   z-index: 15;
+  animation: alarmFlash 0.5s infinite alternate ease-in-out;
+}
+
+.police-tape {
+  position: absolute;
+  background: repeating-linear-gradient(
+    -45deg,
+    #facc15 0px,
+    #facc15 14px,
+    #111827 14px,
+    #111827 28px
+  );
+  opacity: 0.9;
+}
+
+.police-tape.top {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: inset 0 0 90px rgba(239, 68, 68, 0.75);
-  animation: alarmFlash 0.55s infinite alternate ease-in-out;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #ffffff;
+  text-shadow: 0 1px 3px #000, 0 0 6px #ef4444;
+  border-bottom: 2px solid #ef4444;
 }
 
-.boss-alarm-text {
-  background: rgba(127, 29, 29, 0.92);
-  border: 2px solid #fca5a5;
-  color: #ffffff;
-  font-size: 22px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  padding: 12px 26px;
-  border-radius: 14px;
-  box-shadow: 0 0 32px rgba(239, 68, 68, 0.85);
-  text-align: center;
-  max-width: 90vw;
+.police-tape.bottom {
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  border-top: 2px solid #ef4444;
+}
+
+.police-tape.left {
+  top: 18px;
+  bottom: 10px;
+  left: 0;
+  width: 10px;
+  border-right: 2px solid #ef4444;
+}
+
+.police-tape.right {
+  top: 18px;
+  bottom: 10px;
+  right: 0;
+  width: 10px;
+  border-left: 2px solid #ef4444;
 }
 
 @keyframes alarmFlash {
   0% {
-    box-shadow: inset 0 0 35px rgba(239, 68, 68, 0.25);
-    background: rgba(239, 68, 68, 0.02);
+    box-shadow: inset 0 0 28px rgba(239, 68, 68, 0.35);
   }
   100% {
-    box-shadow: inset 0 0 110px rgba(239, 68, 68, 0.85);
-    background: rgba(239, 68, 68, 0.14);
+    box-shadow: inset 0 0 80px rgba(239, 68, 68, 0.9);
   }
 }
 
@@ -546,6 +578,53 @@ body {
 
 .char-tag {
   font-size: 11px;
+  color: #94a3b8;
+}
+
+.map-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.map-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 9px 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: #f8fafc;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.map-card:hover {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(255, 255, 255, 0.3);
+  transform: translateY(-2px);
+}
+
+.map-card.selected {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: #38bdf8;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+}
+
+.map-icon {
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+.map-name {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.map-tag {
+  font-size: 10px;
   color: #94a3b8;
 }
 

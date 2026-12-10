@@ -10,7 +10,12 @@ const MAP_TILE_MAX = 12;
 const WORLD_MIN = MAP_TILE_MIN * TILE_SIZE;       // -1536
 const WORLD_MAX = (MAP_TILE_MAX + 1) * TILE_SIZE; //  1664 (총 3200 x 3200px 고정 맵)
 
+let currentMapTheme = 'city'; // 'city' | 'snow' | 'jungle'
 let cachedPatterns = null;
+
+function setMapTheme(theme) {
+  currentMapTheme = theme || 'city';
+}
 
 function ensurePatterns(ctx) {
   if (cachedPatterns) return cachedPatterns;
@@ -24,7 +29,6 @@ function ensurePatterns(ctx) {
     return ctx.createPattern(c, 'repeat');
   };
 
-  // 1. 아스팔트 픽셀 노이즈 텍스처 (4px 도트 단위)
   const asphalt = makePattern(128, (pctx, s) => {
     pctx.fillStyle = '#1b2029';
     pctx.fillRect(0, 0, s, s);
@@ -42,7 +46,6 @@ function ensurePatterns(ctx) {
     }
   });
 
-  // 2. 보도블럭 픽셀 패턴
   const sidewalk = makePattern(64, (pctx, s) => {
     pctx.fillStyle = '#2e3646';
     pctx.fillRect(0, 0, s, s);
@@ -56,7 +59,6 @@ function ensurePatterns(ctx) {
     }
   });
 
-  // 3. 황무지/잔디 픽셀 텍스처 (4px 도트 단위)
   const ground = makePattern(128, (pctx, s) => {
     pctx.fillStyle = '#141e18';
     pctx.fillRect(0, 0, s, s);
@@ -74,7 +76,6 @@ function ensurePatterns(ctx) {
     }
   });
 
-  // 4. 강 수면 픽셀 텍스처
   const water = makePattern(128, (pctx, s) => {
     pctx.fillStyle = '#0b324f';
     pctx.fillRect(0, 0, s, s);
@@ -88,7 +89,58 @@ function ensurePatterns(ctx) {
     }
   });
 
-  cachedPatterns = { asphalt, sidewalk, ground, water };
+  const snow = makePattern(128, (pctx, s) => {
+    pctx.fillStyle = '#cbd5e1';
+    pctx.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 4) {
+      for (let x = 0; x < s; x += 4) {
+        const h = ((x * 61 + y * 113) ^ 0x2a) % 17;
+        if (h === 0 || h === 4) {
+          pctx.fillStyle = '#e2e8f0';
+          pctx.fillRect(x, y, 4, 4);
+        } else if (h === 1) {
+          pctx.fillStyle = '#b4c2d4';
+          pctx.fillRect(x, y, 4, 4);
+        }
+      }
+    }
+  });
+
+  const ice = makePattern(128, (pctx, s) => {
+    pctx.fillStyle = '#7dd3fc';
+    pctx.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 8) {
+      for (let x = 0; x < s; x += 8) {
+        const h = ((x * 43 + y * 97) ^ 0x19) % 13;
+        if (h === 0) {
+          pctx.fillStyle = '#bae6fd';
+          pctx.fillRect(x, y, 8, 4);
+        } else if (h === 2) {
+          pctx.fillStyle = '#38bdf8';
+          pctx.fillRect(x, y, 8, 4);
+        }
+      }
+    }
+  });
+
+  const jungle = makePattern(128, (pctx, s) => {
+    pctx.fillStyle = '#142615';
+    pctx.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 4) {
+      for (let x = 0; x < s; x += 4) {
+        const h = ((x * 79 + y * 47) ^ 0x4c) % 19;
+        if (h === 0 || h === 5) {
+          pctx.fillStyle = '#1e3820';
+          pctx.fillRect(x, y, 4, 4);
+        } else if (h === 2) {
+          pctx.fillStyle = '#0e1b0f';
+          pctx.fillRect(x, y, 4, 4);
+        }
+      }
+    }
+  });
+
+  cachedPatterns = { asphalt, sidewalk, ground, water, snow, ice, jungle };
   return cachedPatterns;
 }
 
@@ -103,6 +155,85 @@ function mod(n, m) {
 }
 
 function getTileInfo(tx, ty) {
+  const rnd = hash2D(tx, ty);
+  const rnd2 = hash2D(tx + 97, ty - 53);
+  const nearOrigin = Math.abs(tx) <= 1 && Math.abs(ty) <= 1;
+
+  if (currentMapTheme === 'snow') {
+    const mx = mod(tx, 5);
+    const my = mod(ty, 5);
+    const isIce = !nearOrigin && ((mx >= 1 && mx <= 3 && my >= 1 && my <= 3) || rnd < 0.22);
+    const hasBuilding = !nearOrigin && !isIce && rnd > 0.80;
+
+    let buildingRect = null;
+    if (hasBuilding) {
+      const pad = 16;
+      buildingRect = {
+        x: tx * TILE_SIZE + pad,
+        y: ty * TILE_SIZE + pad,
+        w: TILE_SIZE - pad * 2,
+        h: TILE_SIZE - pad * 2,
+        isBuilding: true,
+        style: Math.floor(rnd2 * 2),
+        rnd,
+        rnd2,
+      };
+    }
+
+    return {
+      tx, ty, mx, my,
+      isRoad: false, isRoadX: false, isRoadY: false,
+      isWater: false, isBridge: false, isIce,
+      buildingRect, waterRect: null,
+      treeRect: null,
+      rnd, rnd2,
+    };
+  }
+
+  if (currentMapTheme === 'jungle') {
+    // 워크래프트2 느낌의 미로형 숲: 짝수(2x, 2y) 코리더는 연결 보장, 홀수 셀/간선으로 숲 미로 형성
+    const ax = mod(tx, 2);
+    const ay = mod(ty, 2);
+    let isTreeWall = false;
+
+    if (!nearOrigin) {
+      if (ax === 1 && ay === 1) {
+        isTreeWall = true; // 미로 기둥 숲
+      } else if (ax === 1 && ay === 0) {
+        // 가로 통로: 해시로 일부만 막아 미로 경로 형성
+        isTreeWall = hash2D(tx - 1, ty) > 0.56;
+      } else if (ax === 0 && ay === 1) {
+        // 세로 통로: 해시로 일부만 막음 (단, 가로가 막힌 셀과 겹치지 않게)
+        isTreeWall = hash2D(tx, ty - 1) <= 0.44 && rnd > 0.62;
+      }
+    }
+
+    let treeRect = null;
+    if (isTreeWall) {
+      // 모든 인접 나무 사이에 최소 52px 통로 확보 -> 좀비가 갇히지 않고 사이사이로 통과 가능
+      const pad = 26;
+      treeRect = {
+        x: tx * TILE_SIZE + pad,
+        y: ty * TILE_SIZE + pad,
+        w: TILE_SIZE - pad * 2,
+        h: TILE_SIZE - pad * 2,
+        isBuilding: true,
+        rnd,
+        rnd2,
+      };
+    }
+
+    return {
+      tx, ty, mx: ax, my: ay,
+      isRoad: false, isRoadX: false, isRoadY: false,
+      isWater: false, isBridge: false, isIce: false,
+      buildingRect: null, waterRect: null,
+      treeRect,
+      rnd, rnd2,
+    };
+  }
+
+  // 기본 시티맵 ('city')
   const mx = mod(tx, ROAD_PERIOD);
   const my = mod(ty, ROAD_PERIOD);
   const isRoadX = mx === 0;
@@ -115,22 +246,15 @@ function getTileInfo(tx, ty) {
 
   const isBridge = isRiverLine && isRoad;
   const isWater = isRiverLine && !isRoad;
-
-  const rnd = hash2D(tx, ty);
-  const rnd2 = hash2D(tx + 97, ty - 53);
-
-  const nearOrigin = Math.abs(tx) <= 1 && Math.abs(ty) <= 1;
   const hasBuilding = !isRoad && !isRiverLine && !nearOrigin && rnd > 0.65;
 
   let buildingRect = null;
   if (hasBuilding) {
     const pad = 12 + Math.floor(rnd2 * 8);
-    const x0 = tx * TILE_SIZE + pad;
-    const y0 = ty * TILE_SIZE + pad;
     const size = TILE_SIZE - pad * 2;
     buildingRect = {
-      x: x0,
-      y: y0,
+      x: tx * TILE_SIZE + pad,
+      y: ty * TILE_SIZE + pad,
       w: size,
       h: size,
       isBuilding: true,
@@ -152,22 +276,11 @@ function getTileInfo(tx, ty) {
   }
 
   return {
-    tx,
-    ty,
-    mx,
-    my,
-    isRoadX,
-    isRoadY,
-    isRoad,
-    isRiverY,
-    isRiverX,
-    isBridge,
-    isWater,
-    hasBuilding,
-    buildingRect,
-    waterRect,
-    rnd,
-    rnd2,
+    tx, ty, mx, my,
+    isRoadX, isRoadY, isRoad,
+    isRiverY, isRiverX, isBridge, isWater, isIce: false,
+    hasBuilding, buildingRect, waterRect, treeRect: null,
+    rnd, rnd2,
   };
 }
 
@@ -183,9 +296,17 @@ function getNearbyObstacles(wx, wy, radius) {
       const info = getTileInfo(tx, ty);
       if (info.buildingRect) list.push(info.buildingRect);
       if (info.waterRect) list.push(info.waterRect);
+      if (info.treeRect) list.push(info.treeRect);
     }
   }
   return list;
+}
+
+function isPointOnIce(wx, wy) {
+  if (currentMapTheme !== 'snow') return false;
+  const tx = Math.floor(wx / TILE_SIZE);
+  const ty = Math.floor(wy / TILE_SIZE);
+  return getTileInfo(tx, ty).isIce;
 }
 
 function resolveCircleRect(entity, rect, radius) {
@@ -224,7 +345,6 @@ function resolveWorldCollision(entity, radius) {
       hit = true;
     }
   }
-  // 고정 맵 외곽 경계 벽 충돌
   if (entity.x < WORLD_MIN + radius) { entity.x = WORLD_MIN + radius; hit = true; }
   if (entity.x > WORLD_MAX - radius) { entity.x = WORLD_MAX - radius; hit = true; }
   if (entity.y < WORLD_MIN + radius) { entity.y = WORLD_MIN + radius; hit = true; }
@@ -257,47 +377,67 @@ function isPointBlockedByBuilding(wx, wy) {
   const tx = Math.floor(wx / TILE_SIZE);
   const ty = Math.floor(wy / TILE_SIZE);
   const info = getTileInfo(tx, ty);
-  if (!info.buildingRect) return false;
-  const b = info.buildingRect;
+  const b = info.buildingRect || info.treeRect;
+  if (!b) return false;
   return wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h;
 }
 
-function drawInfiniteMap(ctx, camX, camY, viewW, viewH, nukePeaceTimer, elapsed = 0) {
+function drawInfiniteMap(ctx, camX, camY, effW, effH, nukePeaceTimer, elapsed = 0) {
   ctx.imageSmoothingEnabled = false;
   const patterns = ensurePatterns(ctx);
 
-  // 월드 좌표에 정렬된 패턴 오프셋 적용
+  // 배경 패턴
   ctx.save();
-  ctx.translate(-camX + viewW / 2, -camY + viewH / 2);
-  ctx.fillStyle = patterns.ground;
-  ctx.fillRect(camX - viewW / 2 - 4, camY - viewH / 2 - 4, viewW + 8, viewH + 8);
+  ctx.translate(-camX + effW / 2, -camY + effH / 2);
+  ctx.fillStyle =
+    currentMapTheme === 'snow'
+      ? patterns.snow
+      : currentMapTheme === 'jungle'
+      ? patterns.jungle
+      : patterns.ground;
+  ctx.fillRect(camX - effW / 2 - 4, camY - effH / 2 - 4, effW + 8, effH + 8);
   if (nukePeaceTimer > 0) {
-    ctx.fillStyle = 'rgba(74, 222, 128, 0.06)';
-    ctx.fillRect(camX - viewW / 2 - 4, camY - viewH / 2 - 4, viewW + 8, viewH + 8);
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.08)';
+    ctx.fillRect(camX - effW / 2 - 4, camY - effH / 2 - 4, effW + 8, effH + 8);
   }
   ctx.restore();
 
-  const startTx = Math.max(MAP_TILE_MIN, Math.floor((camX - viewW / 2) / TILE_SIZE) - 1);
-  const endTx = Math.min(MAP_TILE_MAX, Math.floor((camX + viewW / 2) / TILE_SIZE) + 1);
-  const startTy = Math.max(MAP_TILE_MIN, Math.floor((camY - viewH / 2) / TILE_SIZE) - 1);
-  const endTy = Math.min(MAP_TILE_MAX, Math.floor((camY + viewH / 2) / TILE_SIZE) + 1);
+  const startTx = Math.max(MAP_TILE_MIN, Math.floor((camX - effW / 2) / TILE_SIZE) - 1);
+  const endTx = Math.min(MAP_TILE_MAX, Math.floor((camX + effW / 2) / TILE_SIZE) + 1);
+  const startTy = Math.max(MAP_TILE_MIN, Math.floor((camY - effH / 2) / TILE_SIZE) - 1);
+  const endTy = Math.min(MAP_TILE_MAX, Math.floor((camY + effH / 2) / TILE_SIZE) + 1);
 
-  // 1패스: 지면, 강, 도로, 다리 렌더링
+  // 1패스: 지면 / 얼음 호수 / 도로 / 강
   for (let ty = startTy; ty <= endTy; ty++) {
     for (let tx = startTx; tx <= endTx; tx++) {
-      const sx = Math.floor(tx * TILE_SIZE - camX + viewW / 2);
-      const sy = Math.floor(ty * TILE_SIZE - camY + viewH / 2);
+      const sx = Math.floor(tx * TILE_SIZE - camX + effW / 2);
+      const sy = Math.floor(ty * TILE_SIZE - camY + effH / 2);
       const info = getTileInfo(tx, ty);
-      const { isRoadX, isRoadY, isRoad, isWater, isBridge, buildingRect, rnd, rnd2, mx, my } = info;
+      const { isRoadX, isRoadY, isRoad, isWater, isBridge, isIce, buildingRect, treeRect, rnd, rnd2, mx, my } = info;
 
-      if (isWater) {
+      if (isIce) {
+        // 설원 얼어붙은 호수
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.fillStyle = patterns.ice;
+        ctx.fillRect(0, 0, TILE_SIZE + 1, TILE_SIZE + 1);
+        // 얼음 반사 사선
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(20, 32);
+        ctx.lineTo(54, 14);
+        ctx.moveTo(74, 96);
+        ctx.lineTo(108, 78);
+        ctx.stroke();
+        ctx.restore();
+      } else if (isWater) {
         ctx.save();
         ctx.translate(sx, sy);
         ctx.fillStyle = patterns.water;
         ctx.fillRect(0, 0, TILE_SIZE + 1, TILE_SIZE + 1);
         ctx.restore();
 
-        // 강변 콘크리트/제방 + 물거품
         ctx.fillStyle = '#253545';
         if (info.isRiverY) {
           ctx.fillRect(sx, sy, TILE_SIZE + 1, 9);
@@ -314,7 +454,6 @@ function drawInfiniteMap(ctx, camX, camY, viewW, viewH, nukePeaceTimer, elapsed 
           ctx.fillRect(sx + TILE_SIZE - 11, sy, 2, TILE_SIZE + 1);
         }
 
-        // 흐르는 물결 반사광
         const waveShift = (elapsed * 26) % TILE_SIZE;
         const wy1 = sy + 36 + Math.sin(elapsed * 2 + tx) * 4;
         const wy2 = sy + 88 + Math.cos(elapsed * 1.8 + ty) * 4;
@@ -327,29 +466,18 @@ function drawInfiniteMap(ctx, camX, camY, viewW, viewH, nukePeaceTimer, elapsed 
         ctx.lineTo(sx + ((60 + waveShift) % 80) + 28, wy2);
         ctx.stroke();
       } else if (isRoad || isBridge) {
-        // 보도블럭
         ctx.save();
         ctx.translate(sx, sy);
         ctx.fillStyle = isBridge ? '#3f4b5e' : patterns.sidewalk;
         ctx.fillRect(0, 0, TILE_SIZE + 1, TILE_SIZE + 1);
 
-        // 아스팔트 도로
         const curb = 11;
         ctx.fillStyle = patterns.asphalt;
         if (isRoadX && !isRoadY) {
           ctx.fillRect(curb, 0, TILE_SIZE - curb * 2, TILE_SIZE + 1);
-          // 연석 입체선
           ctx.fillStyle = isBridge ? '#cbd5e1' : '#64748b';
           ctx.fillRect(curb - 3, 0, 3, TILE_SIZE + 1);
           ctx.fillRect(TILE_SIZE - curb, 0, 3, TILE_SIZE + 1);
-          if (isBridge) {
-            ctx.fillStyle = '#0f172a';
-            for (let r = 8; r < TILE_SIZE; r += 24) {
-              ctx.fillRect(curb - 5, r, 6, 8);
-              ctx.fillRect(TILE_SIZE - curb - 1, r, 6, 8);
-            }
-          }
-          // 황색 이중선
           ctx.fillStyle = 'rgba(250, 204, 21, 0.6)';
           ctx.fillRect(TILE_SIZE / 2 - 4, 8, 2.5, 48);
           ctx.fillRect(TILE_SIZE / 2 + 1.5, 8, 2.5, 48);
@@ -360,20 +488,12 @@ function drawInfiniteMap(ctx, camX, camY, viewW, viewH, nukePeaceTimer, elapsed 
           ctx.fillStyle = isBridge ? '#cbd5e1' : '#64748b';
           ctx.fillRect(0, curb - 3, TILE_SIZE + 1, 3);
           ctx.fillRect(0, TILE_SIZE - curb, TILE_SIZE + 1, 3);
-          if (isBridge) {
-            ctx.fillStyle = '#0f172a';
-            for (let r = 8; r < TILE_SIZE; r += 24) {
-              ctx.fillRect(r, curb - 5, 8, 6);
-              ctx.fillRect(r, TILE_SIZE - curb - 1, 8, 6);
-            }
-          }
           ctx.fillStyle = 'rgba(250, 204, 21, 0.6)';
           ctx.fillRect(8, TILE_SIZE / 2 - 4, 48, 2.5);
           ctx.fillRect(8, TILE_SIZE / 2 + 1.5, 48, 2.5);
           ctx.fillRect(72, TILE_SIZE / 2 - 4, 48, 2.5);
           ctx.fillRect(72, TILE_SIZE / 2 + 1.5, 48, 2.5);
         } else {
-          // 교차로
           ctx.fillRect(0, 0, TILE_SIZE + 1, TILE_SIZE + 1);
           ctx.fillStyle = 'rgba(241, 245, 249, 0.18)';
           for (let i = 16; i < TILE_SIZE - 16; i += 18) {
@@ -386,170 +506,137 @@ function drawInfiniteMap(ctx, camX, camY, viewW, viewH, nukePeaceTimer, elapsed 
           ctx.beginPath();
           ctx.arc(TILE_SIZE / 2, TILE_SIZE / 2, 10, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 2;
-          ctx.stroke();
         }
         ctx.restore();
-      } else if (!buildingRect) {
-        // 빈 블록 소품 (크레이터 / 수풀)
-        if (rnd > 0.86) {
-          const cx = sx + TILE_SIZE * (0.3 + rnd2 * 0.4);
-          const cy = sy + TILE_SIZE * (0.3 + rnd * 0.3);
-          const cr = 14 + (rnd - 0.86) * 110;
-          const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, cr);
-          grad.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
-          grad.addColorStop(0.8, 'rgba(15, 23, 42, 0.35)');
-          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(cx, cy, cr, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (rnd < 0.22) {
-          const gx = sx + 28 + rnd2 * 56;
-          const gy = sy + 28 + rnd * 56;
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-          ctx.beginPath();
-          ctx.arc(gx + 3, gy + 4, 15, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
-          ctx.beginPath();
-          ctx.arc(gx, gy, 14, 0, Math.PI * 2);
-          ctx.arc(gx + 11, gy + 5, 10, 0, Math.PI * 2);
-          ctx.arc(gx - 8, gy + 7, 9, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // 가로등 조명
-        if ((mx === 1 || mx === ROAD_PERIOD - 1) && my % 2 === 1 && rnd > 0.42) {
-          const lx = mx === 1 ? sx + 8 : sx + TILE_SIZE - 8;
-          const ly = sy + TILE_SIZE / 2;
-          const grad = ctx.createRadialGradient(lx, ly, 2, lx, ly, 68);
-          grad.addColorStop(0, 'rgba(253, 224, 71, 0.25)');
-          grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(lx, ly, 68, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = '#fef08a';
-          ctx.beginPath();
-          ctx.arc(lx, ly, 3, 0, Math.PI * 2);
-          ctx.fill();
+      } else if (!buildingRect && !treeRect) {
+        if (currentMapTheme === 'city') {
+          if (rnd > 0.86) {
+            const cx = sx + TILE_SIZE * (0.3 + rnd2 * 0.4);
+            const cy = sy + TILE_SIZE * (0.3 + rnd * 0.3);
+            const cr = 14 + (rnd - 0.86) * 110;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+            ctx.beginPath();
+            ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (rnd < 0.22) {
+            const gx = sx + 28 + rnd2 * 56;
+            const gy = sy + 28 + rnd * 56;
+            ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+            ctx.fillRect(gx - 10, gy - 10, 20, 20);
+          }
+          if ((mx === 1 || mx === ROAD_PERIOD - 1) && my % 2 === 1 && rnd > 0.42) {
+            const lx = mx === 1 ? sx + 8 : sx + TILE_SIZE - 8;
+            const ly = sy + TILE_SIZE / 2;
+            const grad = ctx.createRadialGradient(lx, ly, 2, lx, ly, 68);
+            grad.addColorStop(0, 'rgba(253, 224, 71, 0.25)');
+            grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(lx, ly, 68, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(lx - 2, ly - 2, 4, 4);
+          }
+        } else if (currentMapTheme === 'snow' && rnd < 0.16) {
+          // 눈밭 바위 / 작은 소나무 장식
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(sx + 44, sy + 52, 18, 12);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(sx + 44, sy + 50, 18, 5);
+        } else if (currentMapTheme === 'jungle' && rnd < 0.28) {
+          // 정글 오솔길 꽃/고사리
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(sx + 38, sy + 44, 10, 10);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(sx + 42, sy + 46, 4, 4);
         }
       }
     }
   }
 
-  // 2패스: 2.5D 입체 건물 렌더링
+  // 2패스: 건물 / 정글 미로 나무 렌더링
   for (let ty = startTy; ty <= endTy; ty++) {
     for (let tx = startTx; tx <= endTx; tx++) {
       const info = getTileInfo(tx, ty);
       const b = info.buildingRect;
-      if (!b) continue;
+      const tr = info.treeRect;
 
-      const bx = Math.floor(b.x - camX + viewW / 2);
-      const by = Math.floor(b.y - camY + viewH / 2);
-      const bw = b.w;
-      const bh = b.h;
-      const depth = 11;
+      if (b) {
+        const bx = Math.floor(b.x - camX + effW / 2);
+        const by = Math.floor(b.y - camY + effH / 2);
+        const bw = b.w;
+        const bh = b.h;
+        const depth = 11;
 
-      // 1) 짙은 방향성 그림자
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-      ctx.beginPath();
-      ctx.moveTo(bx + bw, by);
-      ctx.lineTo(bx + bw + 14, by + 16);
-      ctx.lineTo(bx + bw + 14, by + bh + 16);
-      ctx.lineTo(bx + 14, by + bh + 16);
-      ctx.lineTo(bx, by + bh);
-      ctx.closePath();
-      ctx.fill();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillRect(bx + 10, by + 10, bw, bh);
 
-      // 2) 2.5D 남쪽/동쪽 벽면 입체 돌출
-      ctx.fillStyle = '#18202c';
-      ctx.fillRect(bx, by + bh - depth, bw, depth);
-      ctx.fillStyle = '#202a38';
-      ctx.fillRect(bx + 4, by + bh - depth + 2, bw - 8, depth - 4);
+        ctx.fillStyle = currentMapTheme === 'snow' ? '#475569' : '#18202c';
+        ctx.fillRect(bx, by + bh - depth, bw, depth);
 
-      // 3) 옥상 지붕 본체 (상단에서 살짝 떠보이게 -depth)
-      const roofTop = by - depth;
-      const roofGrads = [
-        ['#313e54', '#232d3f'],
-        ['#3d3330', '#2a2220'],
-        ['#293842', '#1d2830'],
-        ['#363a47', '#262933'],
-      ];
-      const [c1, c2] = roofGrads[b.style % 4];
-      const grad = ctx.createLinearGradient(bx, roofTop, bx + bw, roofTop + bh);
-      grad.addColorStop(0, c1);
-      grad.addColorStop(1, c2);
-      ctx.fillStyle = grad;
-      ctx.fillRect(bx, roofTop, bw, bh);
+        const roofTop = by - depth;
+        if (currentMapTheme === 'snow') {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(bx, roofTop, bw, bh);
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(bx + 1.5, roofTop + 1.5, bw - 3, bh - 3);
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(bx + 16, roofTop + 16, 14, 14); // 굴뚝
+        } else {
+          const roofColors = ['#2d3a4f', '#3a302d', '#27353e', '#333745'];
+          ctx.fillStyle = roofColors[b.style % 4];
+          ctx.fillRect(bx, roofTop, bw, bh);
+          ctx.strokeStyle = '#52627a';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(bx + 1.5, roofTop + 1.5, bw - 3, bh - 3);
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(bx + bw - 28, roofTop + bh - 28, 16, 16);
+        }
+      } else if (tr) {
+        // 워크래프트2 느낌 정글 숲 벽체
+        const bx = Math.floor(tr.x - camX + effW / 2);
+        const by = Math.floor(tr.y - camY + effH / 2);
+        const bw = tr.w;
+        const bh = tr.h;
 
-      // 옥상 난간(Parapet) 테두리
-      ctx.strokeStyle = '#52627a';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(bx + 1.5, roofTop + 1.5, bw - 3, bh - 3);
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(bx + 5, roofTop + 5, bw - 10, bh - 10);
+        // 그림자
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillRect(bx + 8, by + 8, bw, bh);
 
-      // 옥상 구조물 (환풍기 / 채광창 / 헬기장)
-      if (b.style === 0) {
-        // 대형 채광창 + 실외기
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(bx + 14, roofTop + 14, bw * 0.42, bh * 0.32);
-        ctx.strokeStyle = '#38bdf8';
-        ctx.globalAlpha = 0.25;
-        ctx.strokeRect(bx + 14, roofTop + 14, bw * 0.42, bh * 0.32);
-        ctx.globalAlpha = 1;
-      } else if (b.style === 1) {
-        // 물탱크
-        ctx.fillStyle = '#475569';
-        ctx.beginPath();
-        ctx.arc(bx + bw * 0.35, roofTop + bh * 0.38, 13, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#94a3b8';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      } else if (b.style === 2 && b.rnd > 0.88) {
-        // 헬기장 H 마크
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(bx + bw / 2, roofTop + bh / 2, bw * 0.26, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
-        ctx.font = 'bold 20px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('H', bx + bw / 2, roofTop + bh / 2 + 1);
+        // 나무 줄기 어두운 베이스
+        ctx.fillStyle = '#143318';
+        ctx.fillRect(bx, by, bw, bh);
+
+        // 4그루 빽빽한 픽셀 캐노피 수관
+        const sub = [
+          [bx + 4, by + 4, bw * 0.52, bh * 0.52, '#166534', '#22c55e'],
+          [bx + bw * 0.44, by + 6, bw * 0.52, bh * 0.52, '#15803d', '#4ade80'],
+          [bx + 6, by + bh * 0.44, bw * 0.52, bh * 0.52, '#14532d', '#16a34a'],
+          [bx + bw * 0.42, by + bh * 0.42, bw * 0.52, bh * 0.52, '#166534', '#22c55e'],
+        ];
+        for (const [cx, cy, cw, ch, cDark, cLight] of sub) {
+          ctx.fillStyle = cDark;
+          ctx.fillRect(cx, cy, cw, ch);
+          ctx.fillStyle = cLight;
+          ctx.fillRect(cx + 6, cy + 6, cw - 16, ch - 16);
+        }
       }
-
-      // 공조기 팬
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(bx + bw - 28, roofTop + bh - 28, 16, 16);
-      ctx.fillStyle = '#475569';
-      ctx.beginPath();
-      ctx.arc(bx + bw - 20, roofTop + bh - 20, 5, 0, Math.PI * 2);
-      ctx.fill();
     }
   }
 
-  // 3패스: 고정 맵 외곽 경계 벽 & 출입금지 구역 렌더링
-  const leftX = Math.floor(WORLD_MIN - camX + viewW / 2);
-  const rightX = Math.floor(WORLD_MAX - camX + viewW / 2);
-  const topY = Math.floor(WORLD_MIN - camY + viewH / 2);
-  const bottomY = Math.floor(WORLD_MAX - camY + viewH / 2);
+  // 3패스: 고정 맵 외곽 경계 벽
+  const leftX = Math.floor(WORLD_MIN - camX + effW / 2);
+  const rightX = Math.floor(WORLD_MAX - camX + effW / 2);
+  const topY = Math.floor(WORLD_MIN - camY + effH / 2);
+  const bottomY = Math.floor(WORLD_MAX - camY + effH / 2);
 
   ctx.fillStyle = '#070a0f';
-  if (leftX > 0) ctx.fillRect(0, 0, leftX, viewH);
-  if (rightX < viewW) ctx.fillRect(rightX, 0, viewW - rightX, viewH);
-  if (topY > 0) ctx.fillRect(0, 0, viewW, topY);
-  if (bottomY < viewH) ctx.fillRect(0, bottomY, viewW, viewH - bottomY);
+  if (leftX > 0) ctx.fillRect(0, 0, leftX, effH);
+  if (rightX < effW) ctx.fillRect(rightX, 0, effW - rightX, effH);
+  if (topY > 0) ctx.fillRect(0, 0, effW, topY);
+  if (bottomY < effH) ctx.fillRect(0, bottomY, effW, effH - bottomY);
 
-  // 외곽 콘크리트 방벽 + 노란/검정 해저드 경고 라인
-  const wallT = 14;
   ctx.strokeStyle = '#facc15';
   ctx.lineWidth = 4;
   ctx.strokeRect(leftX, topY, rightX - leftX, bottomY - topY);
@@ -557,6 +644,6 @@ function drawInfiniteMap(ctx, camX, camY, viewW, viewH, nukePeaceTimer, elapsed 
   ctx.strokeStyle = '#ef4444';
   ctx.lineWidth = 4;
   ctx.setLineDash([16, 16]);
-  ctx.strokeRect(leftX - wallT / 2, topY - wallT / 2, rightX - leftX + wallT, bottomY - topY + wallT);
+  ctx.strokeRect(leftX - 7, topY - 7, rightX - leftX + 14, bottomY - topY + 14);
   ctx.setLineDash([]);
 }

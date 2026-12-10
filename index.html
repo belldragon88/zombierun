@@ -10,7 +10,10 @@
   <div id="game-container">
     <canvas id="gameCanvas"></canvas>
     <div id="boss-alarm-overlay" class="boss-alarm-overlay hidden">
-      <div class="boss-alarm-text">🚨 WARNING! BOSS APPROACHING! 🚨</div>
+      <div class="police-tape top">🚨 BOSS APPROACHING · DANGER ZONE · BOSS APPROACHING 🚨</div>
+      <div class="police-tape bottom"></div>
+      <div class="police-tape left"></div>
+      <div class="police-tape right"></div>
     </div>
 
     <!-- Top HUD -->
@@ -127,17 +130,38 @@
             <button type="button" class="char-card selected" data-char="male">
               <canvas class="char-preview" data-char="male" width="64" height="64"></canvas>
               <div class="char-name">택티컬 가이</div>
-              <div class="char-tag">남자 생존자</div>
+              <div class="char-tag">기관총 (연사)</div>
             </button>
             <button type="button" class="char-card" data-char="female">
               <canvas class="char-preview" data-char="female" width="64" height="64"></canvas>
               <div class="char-name">스카우트 걸</div>
-              <div class="char-tag">여자 정찰병</div>
+              <div class="char-tag">쌍권총 (2타겟)</div>
             </button>
             <button type="button" class="char-card" data-char="cat">
               <canvas class="char-preview" data-char="cat" width="64" height="64"></canvas>
               <div class="char-name">전투 고양이</div>
-              <div class="char-tag">치즈냥이</div>
+              <div class="char-tag">권총 · 고속이동</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="char-select-section">
+          <div class="char-select-label">MAP SELECT</div>
+          <div class="map-grid" id="map-grid">
+            <button type="button" class="map-card selected" data-map="city">
+              <span class="map-icon">🏙️</span>
+              <div class="map-name">시티맵</div>
+              <div class="map-tag">도로 · 건물 · 강</div>
+            </button>
+            <button type="button" class="map-card" data-map="snow">
+              <span class="map-icon">❄️</span>
+              <div class="map-name">설원맵</div>
+              <div class="map-tag">빙판 호수 미끄러짐</div>
+            </button>
+            <button type="button" class="map-card" data-map="jungle">
+              <span class="map-icon">🌴</span>
+              <div class="map-name">정글맵</div>
+              <div class="map-tag">울창한 숲 미로</div>
             </button>
           </div>
         </div>

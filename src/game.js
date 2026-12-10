@@ -140,9 +140,14 @@ let touchControl = { active: false, startX: 0, startY: 0, dx: 0, dy: 0 };
 
 let gameState = 'start'; // 'start' | 'playing' | 'paused' | 'gameover'
 let selectedCharacter = 'male';
+let selectedMap = 'city';
 let lastFrameTime = 0;
 
 let state = null;
+
+function getViewScale() {
+  return window.innerWidth <= 680 ? 0.62 : 1.0;
+}
 
 function initCharacterSelect() {
   const cards = document.querySelectorAll('.char-card');
@@ -155,7 +160,6 @@ function initCharacterSelect() {
     const cctx = cv.getContext('2d');
     cctx.imageSmoothingEnabled = false;
     cctx.clearRect(0, 0, cv.width, cv.height);
-    // 위쪽을 바라보게 살짝 회전(-35도)해서 미리보기 표시
     cctx.save();
     cctx.translate(cv.width / 2, cv.height / 2);
     cctx.rotate(-0.45);
@@ -168,6 +172,15 @@ function initCharacterSelect() {
     card.addEventListener('click', () => {
       selectedCharacter = card.dataset.char;
       cards.forEach((c) => c.classList.toggle('selected', c === card));
+    });
+  });
+
+  const mapCards = document.querySelectorAll('.map-card');
+  mapCards.forEach((mc) => {
+    mc.addEventListener('click', () => {
+      selectedMap = mc.dataset.map;
+      mapCards.forEach((c) => c.classList.toggle('selected', c === mc));
+      setMapTheme(selectedMap);
     });
   });
 }
@@ -217,8 +230,12 @@ function createInitialState() {
     player: {
       x: 0,
       y: 0,
+      vx: 0,
+      vy: 0,
       radius: PLAYER_RADIUS,
       characterId: selectedCharacter,
+      charSpeedMult: (CHARACTER_TRAITS[selectedCharacter] || CHARACTER_TRAITS.male).speedMult,
+      defaultWeapon: WEAPONS[(CHARACTER_TRAITS[selectedCharacter] || CHARACTER_TRAITS.male).defaultWeapon],
       hp: PLAYER_MAX_HP,
       maxHp: PLAYER_MAX_HP,
       moveAngle: 0,
@@ -227,7 +244,7 @@ function createInitialState() {
       invulnTimer: 0,
       escapeAngle: 0,
 
-      weapon: WEAPONS.machinegun,
+      weapon: WEAPONS[(CHARACTER_TRAITS[selectedCharacter] || CHARACTER_TRAITS.male).defaultWeapon],
       weaponTimer: 0,
       fireTimer: 0,
       muzzleFlashTimer: 0,
@@ -353,6 +370,7 @@ btnMute.addEventListener('click', () => {
 
 function startGame() {
   sound.init();
+  setMapTheme(selectedMap);
   state = createInitialState();
   gameState = 'playing';
   startScreen.classList.add('hidden');
@@ -487,7 +505,8 @@ function spawnZombie() {
   const maxZombies = Math.floor(28 + Math.pow(state.difficultyRatio, 1.15) * 552);
   if (state.zombies.length >= maxZombies) return;
 
-  const viewDiag = Math.hypot(window.innerWidth, window.innerHeight) * 0.5;
+  const scale = getViewScale();
+  const viewDiag = Math.hypot(window.innerWidth / scale, window.innerHeight / scale) * 0.5;
   const spawnDist = Math.max(380, viewDiag + randRange(40, 130));
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
@@ -579,12 +598,12 @@ function spawnBoss() {
     if (d >= 750) break;
   }
 
-  const bossHp = 2200 + (state.bossCount - 1) * 1200;
+  const bossHp = BOSS_BASE_HP + (state.bossCount - 1) * BOSS_HP_STEP;
 
   state.zombies.push({
     x: bx,
     y: by,
-    radius: 46,
+    radius: 132,
     hp: bossHp,
     maxHp: bossHp,
     speed: 74 + Math.min(20, (state.bossCount - 1) * 4),
@@ -776,16 +795,25 @@ function firePlayerWeapon() {
   const p = state.player;
   const w = p.weapon;
 
-  // 사정거리 내 가장 가까운 좀비 우선 타겟팅
+  // 사정거리 내 가장 가까운 좀비(들) 우선 타겟팅 (거대 보스는 외곽 반경 고려)
   const maxCheckDist = w.range + 110;
   let target = null;
+  let secondTarget = null;
   let minDist = Infinity;
+  let secondDist = Infinity;
   for (let i = 0; i < state.zombies.length; i++) {
     const z = state.zombies[i];
-    const d = Math.hypot(z.x - p.x, z.y - p.y);
-    if (d <= maxCheckDist && d < minDist) {
-      minDist = d;
-      target = z;
+    const d = Math.max(0, Math.hypot(z.x - p.x, z.y - p.y) - z.radius);
+    if (d <= maxCheckDist) {
+      if (d < minDist) {
+        secondDist = minDist;
+        secondTarget = target;
+        minDist = d;
+        target = z;
+      } else if (d < secondDist) {
+        secondDist = d;
+        secondTarget = z;
+      }
     }
   }
 
@@ -809,6 +837,38 @@ function firePlayerWeapon() {
       life: 2.2,
       maxLife: 2.2,
     });
+  }
+
+  if (w.isDual) {
+    // 여자 캐릭터 쌍권총: 동시에 2개의 타겟(1순위, 2순위)을 향해 각각 발사
+    const targets = secondTarget ? [target, secondTarget] : [target, target];
+    for (let tIdx = 0; tIdx < targets.length; tIdx++) {
+      const tgt = targets[tIdx];
+      const ang = Math.atan2(tgt.y - p.y, tgt.x - p.x) + randRange(-w.spread * 0.5, w.spread * 0.5);
+      const sideOffset = (tIdx === 0 ? -1 : 1) * 6;
+      const sx = p.x + Math.cos(ang) * (p.radius + 5) - Math.sin(ang) * sideOffset;
+      const sy = p.y + Math.sin(ang) * (p.radius + 5) + Math.cos(ang) * sideOffset;
+      state.bullets.push({
+        x: sx,
+        y: sy,
+        prevX: sx - Math.cos(ang) * 4,
+        prevY: sy - Math.sin(ang) * 4,
+        vx: Math.cos(ang) * w.bulletSpeed,
+        vy: Math.sin(ang) * w.bulletSpeed,
+        damage: w.damage,
+        rangeLeft: w.range,
+        radius: w.radius,
+        color: w.color,
+        knockback: w.knockback,
+        pierceLeft: w.pierce,
+        isFlame: false,
+        isCannon: false,
+        blastRadius: 0,
+        hitIds: new Set(),
+      });
+    }
+    sound.playShoot('pistol');
+    return true;
   }
 
   if (w.isRailgun) {
@@ -1044,13 +1104,26 @@ function update(dt) {
 
   const mag = Math.hypot(ix, iy);
   p.isMoving = mag > 0.05;
+  const onIce = isPointOnIce(p.x, p.y);
+  const speed = PLAYER_BASE_SPEED * (p.charSpeedMult || 1) * (p.vehicle ? p.vehicle.speedMult : 1) * (onIce ? 1.12 : 1);
+  const targetVx = p.isMoving ? (ix / mag) * speed : 0;
+  const targetVy = p.isMoving ? (iy / mag) * speed : 0;
+
+  if (onIce) {
+    // 설원 얼어붙은 호수 위: 관성이 강하게 유지되어 더 멀리 부드럽게 미끄러짐
+    const iceLerp = Math.min(1, dt * 1.45);
+    p.vx += (targetVx - p.vx) * iceLerp;
+    p.vy += (targetVy - p.vy) * iceLerp;
+  } else {
+    p.vx = targetVx;
+    p.vy = targetVy;
+  }
+
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+
   if (p.isMoving) {
-    const nx = ix / mag;
-    const ny = iy / mag;
-    const speed = PLAYER_BASE_SPEED * (p.vehicle ? p.vehicle.speedMult : 1);
-    p.x += nx * speed * dt;
-    p.y += ny * speed * dt;
-    p.moveAngle = Math.atan2(ny, nx);
+    p.moveAngle = Math.atan2(iy, ix);
     p.walkPhase += dt * (p.vehicle ? 14 : 11);
 
     // 탈출구 방향을 플레이어 진행 방향 쪽으로 부드럽게 맞춤
@@ -1094,13 +1167,13 @@ function update(dt) {
   if (p.invulnTimer > 0) p.invulnTimer -= dt;
   if (p.muzzleFlashTimer > 0) p.muzzleFlashTimer -= dt;
 
-  // 3. Weapon & Vehicle Timers + Auto Random Shooting
-  if (p.weapon.id !== 'machinegun') {
+  // 3. Weapon & Vehicle Timers + Auto Nearest Shooting
+  if (!p.weapon.isDefault) {
     p.weaponTimer -= dt;
     if (p.weaponTimer <= 0) {
-      p.weapon = WEAPONS.machinegun;
+      p.weapon = p.defaultWeapon;
       p.weaponTimer = 0;
-      showToast('🔫 기본 기관총으로 전환되었습니다.', 1.6);
+      showToast(`${p.defaultWeapon.icon} ${p.defaultWeapon.name}(으)로 전환되었습니다.`, 1.6);
     }
   }
 
@@ -1656,7 +1729,7 @@ function updateHUD() {
   }
 
   hudWeaponIcon.textContent = p.weapon.icon;
-  if (p.weapon.id === 'machinegun') {
+  if (p.weapon.isDefault) {
     hudWeaponTimer.textContent = '∞';
     weaponPill.style.setProperty('--pct', 100);
   } else {
@@ -1704,9 +1777,15 @@ function updateHUD() {
 function render() {
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
+  const viewScale = getViewScale();
+  const effW = viewW / viewScale;
+  const effH = viewH / viewScale;
 
   if (!state) {
-    drawInfiniteMap(ctx, 0, 0, viewW, viewH, 0);
+    ctx.save();
+    ctx.scale(viewScale, viewScale);
+    drawInfiniteMap(ctx, 0, 0, effW, effH, 0);
+    ctx.restore();
     return;
   }
 
@@ -1720,10 +1799,13 @@ function render() {
   const cx = state.camX + shakeX;
   const cy = state.camY + shakeY;
 
-  drawInfiniteMap(ctx, cx, cy, viewW, viewH, state.nukePeaceTimer, state.elapsed);
+  ctx.save();
+  ctx.scale(viewScale, viewScale);
 
-  const toScreenX = (wx) => wx - cx + viewW / 2;
-  const toScreenY = (wy) => wy - cy + viewH / 2;
+  drawInfiniteMap(ctx, cx, cy, effW, effH, state.nukePeaceTimer, state.elapsed);
+
+  const toScreenX = (wx) => wx - cx + effW / 2;
+  const toScreenY = (wy) => wy - cy + effH / 2;
 
   // Skid Marks (Tires / Tank treads)
   for (const sk of state.skidMarks) {
@@ -1983,7 +2065,7 @@ function render() {
     fogGrad.addColorStop(0.6, 'rgba(5, 8, 14, 0.72)');
     fogGrad.addColorStop(1, 'rgba(5, 8, 14, 0.96)');
     ctx.fillStyle = fogGrad;
-    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.fillRect(0, 0, effW, effH);
   }
 
   // Floating Texts (rendered above fog for readability)
@@ -2003,20 +2085,19 @@ function render() {
   }
 
   // Off-screen / Fog-obscured Boss Location Marker
-  drawItemIndicators(toScreenX, toScreenY, viewW, viewH);
+  drawItemIndicators(toScreenX, toScreenY, effW, effH);
   for (const z of state.zombies) {
     if (!z.isBoss) continue;
     const sx = toScreenX(z.x);
     const sy = toScreenY(z.y);
     const distToPlayer = Math.hypot(z.x - state.player.x, z.y - state.player.y);
-    // 보스가 시야 안개 바깥에 있거나 화면 밖에 있으면 항상 방향 & 거리 마커 표시
-    if (distToPlayer < state.visionOuter - 20 && sx >= 30 && sx <= viewW - 30 && sy >= 30 && sy <= viewH - 30) {
+    if (distToPlayer < state.visionOuter - 20 && sx >= 30 && sx <= effW - 30 && sy >= 30 && sy <= effH - 30) {
       continue;
     }
     const margin = 44;
-    const angle = Math.atan2(sy - viewH / 2, sx - viewW / 2);
-    const ix = clamp(sx, margin, viewW - margin);
-    const iy = clamp(sy, margin + 54, viewH - margin - 54);
+    const angle = Math.atan2(sy - effH / 2, sx - effW / 2);
+    const ix = clamp(sx, margin, effW - margin);
+    const iy = clamp(sy, margin + 64, effH - margin - 64);
     const pulse = 1 + Math.sin(state.elapsed * 8) * 0.1;
 
     ctx.save();
@@ -2055,9 +2136,11 @@ function render() {
     ctx.save();
     ctx.globalAlpha = state.flashAlpha;
     ctx.fillStyle = state.flashColor;
-    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.fillRect(0, 0, effW, effH);
     ctx.restore();
   }
+
+  ctx.restore(); // end viewScale
 }
 
 function drawAlly(al, sx, sy) {
@@ -2130,7 +2213,8 @@ function drawZombie(z, sx, sy) {
   const angle = Math.atan2(state.player.y - z.y, state.player.x - z.x);
   const r = z.radius;
   const flash = z.hitFlash > 0;
-  const sprKey = `zombie_${z.typeId}`;
+  const frame = Math.floor(z.wobble * 1.1) % 2;
+  const sprKey = z.isBoss ? 'zombie_boss' : `zombie_${z.typeId}_w${frame}`;
   const spr = getPixelSprite(sprKey, flash);
 
   ctx.save();
@@ -2138,15 +2222,15 @@ function drawZombie(z, sx, sy) {
   ctx.imageSmoothingEnabled = false;
 
   if (z.isBoss) {
-    // 징그러운 독성/핏빛 오라 + 꿈틀거리는 촉수들
+    // 초거대 보스 (기존 대비 3배 크기 + 거대 촉수 + 독성/핏빛 오라)
     const pulse = 1 + Math.sin(state.elapsed * 6) * 0.08;
-    const aura = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.65 * pulse);
+    const aura = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.45 * pulse);
     aura.addColorStop(0, 'rgba(132, 204, 22, 0.28)');
-    aura.addColorStop(0.6, 'rgba(153, 27, 27, 0.25)');
+    aura.addColorStop(0.6, 'rgba(153, 27, 27, 0.28)');
     aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.65 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 1.45 * pulse, 0, Math.PI * 2);
     ctx.fill();
 
     // Pixel Shadow
@@ -2155,21 +2239,21 @@ function drawZombie(z, sx, sy) {
 
     ctx.rotate(angle + Math.sin(z.wobble * 0.6) * 0.08);
 
-    // 꿈틀거리는 6개의 기괴한 촉수 (픽셀 블록)
+    // 꿈틀거리는 6개의 거대한 촉수
     for (let t = 0; t < 6; t++) {
       const baseA = ((t - 2.5) / 3) * 0.95;
       const wriggle = Math.sin(state.elapsed * 8 + t * 1.7) * 0.22;
       ctx.save();
       ctx.rotate(baseA + wriggle);
       ctx.fillStyle = flash ? '#ffffff' : (t % 2 === 0 ? '#7f1d1d' : '#db2777');
-      ctx.fillRect(r * 0.55, -4, r * 0.72, 8);
+      ctx.fillRect(r * 0.5, -10, r * 0.72, 20);
       ctx.fillStyle = flash ? '#fef08a' : '#84cc16';
-      ctx.fillRect(r * 1.15, -3, 6, 6);
+      ctx.fillRect(r * 1.12, -8, 16, 16);
       ctx.restore();
     }
 
     if (spr) {
-      const scale = 4.3;
+      const scale = 12.2;
       const dw = spr.width * scale;
       const dh = spr.height * scale;
       ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
@@ -2182,10 +2266,13 @@ function drawZombie(z, sx, sy) {
   ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
   ctx.fillRect(-r * 0.75, r * 0.25, r * 1.5, r * 0.7);
 
-  ctx.rotate(angle + Math.sin(z.wobble) * 0.14);
+  // 걷는 느낌의 좌우 몸통 흔들림 + 보행 바운스
+  const walkBob = Math.sin(z.wobble * 2.2) * 1.6;
+  ctx.translate(0, walkBob);
+  ctx.rotate(angle + Math.sin(z.wobble * 1.3) * 0.16);
 
   if (spr) {
-    const scale = z.typeId === 'brute' ? 2.8 : z.typeId === 'runner' ? 2.1 : 2.35;
+    const scale = z.typeId === 'brute' ? 2.85 : z.typeId === 'runner' ? 2.15 : 2.4;
     const dw = spr.width * scale;
     const dh = spr.height * scale;
     ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
@@ -2305,6 +2392,13 @@ function drawPlayer(sx, sy) {
     ctx.fillRect(6, -4, 24, 8);
     ctx.fillStyle = '#38bdf8';
     ctx.fillRect(12, -2, 18, 4);
+  } else if (wid === 'dual_pistol') {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(10, -10, 12, 4);
+    ctx.fillRect(10, 6, 12, 4);
+  } else if (wid === 'pistol') {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(10, -2, 12, 4);
   } else {
     // 기본 기관총
     ctx.fillStyle = '#1e293b';
