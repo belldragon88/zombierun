@@ -459,10 +459,13 @@ function triggerGameOver() {
 
 // Item Spawning (기본무기=기관총, 드랍무기=화염/샷건/로켓/레일건, 부상자=동료 합류)
 const PICKUP_POOL = [
-  { kind: 'weapon', sub: 'shotgun', weight: 22, icon: '💥', label: '샷건', color: '#fb923c' },
-  { kind: 'weapon', sub: 'flamethrower', weight: 20, icon: '🔥', label: '화염방사기', color: '#f97316' },
-  { kind: 'weapon', sub: 'rocket', weight: 18, icon: '🚀', label: '로켓런처', color: '#ef4444' },
-  { kind: 'weapon', sub: 'railgun', weight: 16, icon: '⚡', label: '레일건', color: '#38bdf8' },
+  { kind: 'weapon', sub: 'shotgun', weight: 18, icon: '💥', label: '샷건', color: '#fb923c' },
+  { kind: 'weapon', sub: 'double_shotgun', weight: 14, icon: '💢', label: '더블배럴 샷건', color: '#f97316' },
+  { kind: 'weapon', sub: 'gatling', weight: 15, icon: '⚙️', label: '개틀링건', color: '#fde047' },
+  { kind: 'weapon', sub: 'plasma', weight: 14, icon: '🔵', label: '플라즈마건', color: '#38bdf8' },
+  { kind: 'weapon', sub: 'flamethrower', weight: 16, icon: '🔥', label: '화염방사기', color: '#f97316' },
+  { kind: 'weapon', sub: 'rocket', weight: 15, icon: '🚀', label: '로켓런처', color: '#ef4444' },
+  { kind: 'weapon', sub: 'railgun', weight: 14, icon: '⚡', label: '레일건', color: '#38bdf8' },
   { kind: 'ally', sub: 'wounded', weight: 20, icon: '🆘', label: '부상자', color: '#4ade80' },
   { kind: 'vehicle', sub: 'horse', weight: 16, icon: '🐎', label: '말', color: '#fbbf24' },
   { kind: 'vehicle', sub: 'car', weight: 14, icon: '🚗', label: '자동차', color: '#60a5fa' },
@@ -950,13 +953,14 @@ function firePlayerWeapon() {
 
   for (let i = 0; i < w.pellets; i++) {
     const angle = baseAngle + randRange(-w.spread * 0.5, w.spread * 0.5);
+    const spdMult = w.isDoubleBarrel ? (i < 7 ? 1.05 : 0.86) : 1;
     state.bullets.push({
       x: p.x + Math.cos(angle) * (p.radius + 6),
       y: p.y + Math.sin(angle) * (p.radius + 6),
       prevX: p.x + Math.cos(angle) * (p.radius + 2),
       prevY: p.y + Math.sin(angle) * (p.radius + 2),
-      vx: Math.cos(angle) * w.bulletSpeed,
-      vy: Math.sin(angle) * w.bulletSpeed,
+      vx: Math.cos(angle) * w.bulletSpeed * spdMult,
+      vy: Math.sin(angle) * w.bulletSpeed * spdMult,
       damage: w.damage,
       rangeLeft: w.range,
       radius: w.radius,
@@ -964,6 +968,7 @@ function firePlayerWeapon() {
       knockback: w.knockback,
       pierceLeft: w.pierce,
       isFlame: Boolean(w.isFlame),
+      isPlasma: Boolean(w.isPlasma),
       isCannon: Boolean(w.isRocket),
       blastRadius: w.blastRadius || 0,
       hitIds: new Set(),
@@ -1860,7 +1865,7 @@ function render() {
   for (const d of state.decals) {
     const sx = toScreenX(d.x);
     const sy = toScreenY(d.y);
-    if (sx < -40 || sx > viewW + 40 || sy < -40 || sy > viewH + 40) continue;
+    if (sx < -40 || sx > effW + 40 || sy < -40 || sy > effH + 40) continue;
     ctx.fillStyle = `rgba(110, 18, 22, ${d.alpha})`;
     ctx.beginPath();
     ctx.arc(sx, sy, d.radius, 0, Math.PI * 2);
@@ -1872,7 +1877,7 @@ function render() {
   for (const c of state.casings) {
     const sx = toScreenX(c.x);
     const sy = toScreenY(c.y);
-    if (sx < -20 || sx > viewW + 20 || sy < -20 || sy > viewH + 20) continue;
+    if (sx < -20 || sx > effW + 20 || sy < -20 || sy > effH + 20) continue;
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(c.rot);
@@ -1886,7 +1891,7 @@ function render() {
   for (const it of state.pickups) {
     const sx = toScreenX(it.x);
     const sy = toScreenY(it.y) + Math.sin(it.bobPhase) * 4;
-    if (sx < -60 || sx > viewW + 60 || sy < -60 || sy > viewH + 60) continue;
+    if (sx < -60 || sx > effW + 60 || sy < -60 || sy > effH + 60) continue;
 
     ctx.save();
     // Floor shadow
@@ -1947,7 +1952,8 @@ function render() {
   for (const z of state.zombies) {
     const sx = toScreenX(z.x);
     const sy = toScreenY(z.y);
-    if (sx < -60 || sx > viewW + 60 || sy < -60 || sy > viewH + 60) continue;
+    const cullPad = z.isBoss ? 190 : 60;
+    if (sx < -cullPad || sx > effW + cullPad || sy < -cullPad || sy > effH + cullPad) continue;
     drawZombie(z, sx, sy);
   }
 
@@ -1973,13 +1979,13 @@ function render() {
     ctx.restore();
   }
 
-  // Bullets (Additive Glowing tracers & flames)
+  // Bullets (Additive Glowing tracers, flames, & Doom2 plasma orbs)
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const b of state.bullets) {
     const sx = toScreenX(b.x);
     const sy = toScreenY(b.y);
-    if (sx < -40 || sx > viewW + 40 || sy < -40 || sy > viewH + 40) continue;
+    if (sx < -40 || sx > effW + 40 || sy < -40 || sy > effH + 40) continue;
 
     if (b.isFlame) {
       const grad = ctx.createRadialGradient(sx, sy, 1, sx, sy, b.radius * 1.9);
@@ -1989,6 +1995,16 @@ function render() {
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(sx, sy, b.radius * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (b.isPlasma) {
+      const grad = ctx.createRadialGradient(sx, sy, 1, sx, sy, b.radius * 2.1);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.35, '#bae6fd');
+      grad.addColorStop(0.7, '#0284c7');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, b.radius * 2.1, 0, Math.PI * 2);
       ctx.fill();
     } else if (b.isCannon) {
       const grad = ctx.createRadialGradient(sx, sy, 2, sx, sy, b.radius * 2.2);
@@ -2408,11 +2424,30 @@ function drawPlayer(sx, sy) {
 
   // Weapon pixel model
   const wid = p.weapon.id;
-  if (wid === 'shotgun') {
+  if (wid === 'shotgun' || wid === 'double_shotgun') {
     ctx.fillStyle = '#78350f';
     ctx.fillRect(6, -3, 10, 6);
     ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(12, -2, 16, 4);
+    if (wid === 'double_shotgun') {
+      ctx.fillRect(12, -4, 17, 3);
+      ctx.fillRect(12, 1, 17, 3);
+    } else {
+      ctx.fillRect(12, -2, 16, 4);
+    }
+  } else if (wid === 'gatling') {
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(6, -5, 14, 10);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(18, -4, 14, 2);
+    ctx.fillRect(18, -1, 14, 2);
+    ctx.fillRect(18, 2, 14, 2);
+  } else if (wid === 'plasma') {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(6, -4, 22, 8);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(12, -3, 12, 6);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(26, -2, 4, 4);
   } else if (wid === 'flamethrower') {
     ctx.fillStyle = '#ea580c';
     ctx.fillRect(-14, -9, 8, 18);

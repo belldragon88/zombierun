@@ -72,11 +72,18 @@ class SoundEngine {
     if (this.muted || !this.ctx) return;
     if (weaponId === 'pistol') {
       this.playTone({ freq: 520, endFreq: 140, duration: 0.07, type: 'triangle', gain: 0.06 });
-    } else if (weaponId === 'machinegun') {
-      this.playTone({ freq: 680, endFreq: 190, duration: 0.05, type: 'sawtooth', gain: 0.045 });
-    } else if (weaponId === 'shotgun') {
-      this.playNoise({ duration: 0.14, filterFreq: 1100, gain: 0.13 });
-      this.playTone({ freq: 240, endFreq: 60, duration: 0.12, type: 'square', gain: 0.08 });
+    } else if (weaponId === 'machinegun' || weaponId === 'gatling') {
+      this.playTone({ freq: weaponId === 'gatling' ? 740 : 680, endFreq: 190, duration: 0.045, type: 'sawtooth', gain: 0.045 });
+    } else if (weaponId === 'shotgun' || weaponId === 'double_shotgun') {
+      this.playNoise({ duration: 0.16, filterFreq: 1100, gain: 0.14 });
+      this.playTone({ freq: 240, endFreq: 55, duration: 0.13, type: 'square', gain: 0.09 });
+      if (weaponId === 'double_shotgun') {
+        setTimeout(() => {
+          this.playNoise({ duration: 0.14, filterFreq: 1000, gain: 0.12 });
+        }, 65);
+      }
+    } else if (weaponId === 'plasma') {
+      this.playTone({ freq: 920, endFreq: 280, duration: 0.08, type: 'sine', gain: 0.065 });
     } else if (weaponId === 'rocket') {
       this.playNoise({ duration: 0.22, filterFreq: 500, gain: 0.14 });
       this.playTone({ freq: 180, endFreq: 50, duration: 0.2, type: 'sawtooth', gain: 0.1 });
