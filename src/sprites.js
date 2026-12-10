@@ -116,6 +116,12 @@ const SPRITE_PALETTES = {
     'b': '#ef4444', // 붕대/피
     'w': '#f8fafc', // 붕대 흰색
   },
+  specops: {
+    'h': '#1e293b', // 전술 헬멧
+    'n': '#4ade80', // 야간투시경(NVG) 녹색 렌즈
+    'c': '#3f6212', // 올리브 전술복
+    'C': '#65a30d', // 어깨 패드
+  },
 };
 
 const SPRITE_MAPS = {
@@ -386,6 +392,18 @@ const SPRITE_MAPS = {
     '.kwwbccccck...',
     '..kkwwwwkk....',
     '....kkkk......',
+  ],
+  specops: [
+    '.....kkkk.....',
+    '...kkCCCCkk...',
+    '..kcccccccck..',
+    '.kcchhhhccssk.',
+    '.kcchhhhnnssek',
+    '.kcchhhhccsssk',
+    '.kcchhhhnnssek',
+    '..kcccccccck..',
+    '...kkCCCCkk...',
+    '.....kkkk.....',
   ],
 };
 

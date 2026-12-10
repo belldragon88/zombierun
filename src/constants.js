@@ -26,6 +26,7 @@ const SCOPE_VISION_INNER = 500;
 const SCOPE_VISION_OUTER = 660;
 const SCOPE_DURATION = 30;
 const DRONE_DURATION = 40;
+const SPECOPS_DURATION = 30;
 
 const WEAPONS = {
   machinegun: {
