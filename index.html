@@ -7,6 +7,13 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <div id="intro-overlay" class="intro-overlay hidden">
+    <video id="intro-video" playsinline muted preload="none"></video>
+    <div id="intro-loading" class="intro-loading">🎬 LOADING INTRO...</div>
+    <button id="btn-intro-sound" type="button" class="intro-sound-btn">🔇 소리 켜기</button>
+    <button id="btn-skip-intro" type="button" class="intro-skip-btn">SKIP ⏭️</button>
+  </div>
+
   <div id="game-container">
     <canvas id="gameCanvas"></canvas>
     <div id="boss-alarm-overlay" class="boss-alarm-overlay hidden">
@@ -243,10 +250,13 @@
         <div id="new-record-badge" class="new-record hidden">🎉 NEW BEST RECORD!</div>
         <div class="best-record" id="gameover-best">🏆 최고 생존 기록: 00:00.0 (0점)</div>
         <div class="gameover-actions">
-          <button id="btn-share" class="share-btn">📤 친구에게 기록 공유 (카톡 / 문자)</button>
-          <button id="btn-retry" class="primary-btn">다시 달리기 (ENTER / SPACE)</button>
+          <button id="btn-share" class="share-btn">🖼️ 결과 이미지 공유하기 (카톡 / 문자)</button>
+          <div class="btn-row">
+            <button id="btn-retry" class="primary-btn">다시 달리기</button>
+            <button id="btn-home" class="secondary-btn">🏠 첫 화면으로</button>
+          </div>
         </div>
-        <div id="share-feedback" class="share-feedback hidden">📋 기록이 복사되었습니다! 카톡이나 문자에 붙여넣기 하세요.</div>
+        <div id="share-feedback" class="share-feedback hidden">🖼️ 결과 카드 이미지가 저장되었습니다!</div>
       </div>
     </div>
   </div>

@@ -1,9 +1,16 @@
 const STORAGE_KEY = 'zombie_run_best_v1';
+const INTRO_SEEN_KEY = 'zombie_run_intro_seen_v1';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
 // UI Elements
+const introOverlay = document.getElementById('intro-overlay');
+const introVideo = document.getElementById('intro-video');
+const introLoading = document.getElementById('intro-loading');
+const btnSkipIntro = document.getElementById('btn-skip-intro');
+const btnIntroSound = document.getElementById('btn-intro-sound');
+
 const startScreen = document.getElementById('start-screen');
 const pauseScreen = document.getElementById('pause-screen');
 const gameoverScreen = document.getElementById('gameover-screen');
@@ -79,6 +86,7 @@ const btnStart = document.getElementById('btn-start');
 const btnShare = document.getElementById('btn-share');
 const shareFeedback = document.getElementById('share-feedback');
 const btnRetry = document.getElementById('btn-retry');
+const btnHome = document.getElementById('btn-home');
 const btnResume = document.getElementById('btn-resume');
 const btnRestartPause = document.getElementById('btn-restart-pause');
 const btnMute = document.getElementById('btn-mute');
@@ -308,6 +316,57 @@ window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 updateBestDisplays();
 
+function isIntroOpen() {
+  return introOverlay && !introOverlay.classList.contains('hidden');
+}
+
+function closeIntro() {
+  try {
+    localStorage.setItem(INTRO_SEEN_KEY, '1');
+  } catch {}
+  if (introVideo) {
+    introVideo.pause();
+    introVideo.removeAttribute('src');
+    introVideo.load();
+  }
+  if (introOverlay) {
+    introOverlay.classList.add('hidden');
+  }
+}
+
+function initIntro() {
+  if (!introOverlay || !introVideo) return;
+  let seen = false;
+  try {
+    seen = localStorage.getItem(INTRO_SEEN_KEY) === '1';
+  } catch {}
+  if (seen) return;
+
+  introOverlay.classList.remove('hidden');
+  introVideo.src = 'assets/intro.mp4';
+  introVideo.preload = 'auto';
+  introVideo.play().catch(() => {
+    if (introLoading) introLoading.textContent = '▶️ 화면을 터치하거나 SKIP을 눌러주세요';
+  });
+
+  introVideo.addEventListener('playing', () => {
+    if (introLoading) introLoading.classList.add('hidden');
+  });
+  introVideo.addEventListener('ended', closeIntro);
+  introVideo.addEventListener('error', closeIntro);
+  if (btnSkipIntro) {
+    btnSkipIntro.addEventListener('click', closeIntro);
+  }
+  if (btnIntroSound) {
+    btnIntroSound.addEventListener('click', () => {
+      introVideo.muted = !introVideo.muted;
+      btnIntroSound.textContent = introVideo.muted ? '🔇 소리 켜기' : '🔊 소리 끄기';
+    });
+  }
+}
+
+initIntro();
+
 // Input Handling (Keyboard + Touch)
 window.addEventListener('keydown', (e) => {
   const code = e.code;
@@ -315,6 +374,13 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
   }
   keys.add(code);
+
+  if (isIntroOpen()) {
+    if (code === 'Enter' || code === 'Space' || code === 'Escape') {
+      closeIntro();
+    }
+    return;
+  }
 
   if (code === 'KeyM') {
     const muted = sound.toggleMute();
@@ -363,6 +429,7 @@ canvas.addEventListener('touchend', () => {
 // UI Buttons
 btnStart.addEventListener('click', startGame);
 btnRetry.addEventListener('click', startGame);
+btnHome.addEventListener('click', goToStartScreen);
 btnShare.addEventListener('click', shareRecord);
 btnResume.addEventListener('click', togglePause);
 btnRestartPause.addEventListener('click', startGame);
@@ -392,6 +459,18 @@ function startGame() {
   lastFrameTime = performance.now();
 }
 
+function goToStartScreen() {
+  gameState = 'start';
+  state = null;
+  gameoverScreen.classList.add('hidden');
+  pauseScreen.classList.add('hidden');
+  hud.classList.add('hidden');
+  statusHud.classList.add('hidden');
+  bossAlarmOverlay.classList.add('hidden');
+  startScreen.classList.remove('hidden');
+  updateBestDisplays();
+}
+
 function togglePause() {
   if (gameState === 'playing') {
     gameState = 'paused';
@@ -403,23 +482,220 @@ function togglePause() {
   }
 }
 
+function drawWrappedText(cctx, text, x, y, maxWidth, lineHeight) {
+  const words = text.split(' ');
+  let line = '';
+  let curY = y;
+  for (let i = 0; i < words.length; i++) {
+    const testLine = line ? `${line} ${words[i]}` : words[i];
+    if (cctx.measureText(testLine).width > maxWidth && line) {
+      cctx.fillText(line, x, curY);
+      line = words[i];
+      curY += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  if (line) cctx.fillText(line, x, curY);
+}
+
+function generateRecordCardBlob() {
+  return new Promise((resolve) => {
+    const w = 720;
+    const h = 920;
+    const card = document.createElement('canvas');
+    card.width = w;
+    card.height = h;
+    const cctx = card.getContext('2d');
+
+    // 1. Background
+    const bg = cctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#0f172a');
+    bg.addColorStop(1, '#070a10');
+    cctx.fillStyle = bg;
+    cctx.fillRect(0, 0, w, h);
+
+    // Subtle grid
+    cctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+    cctx.lineWidth = 1;
+    for (let gx = 0; gx < w; gx += 32) {
+      cctx.beginPath(); cctx.moveTo(gx, 0); cctx.lineTo(gx, h); cctx.stroke();
+    }
+    for (let gy = 0; gy < h; gy += 32) {
+      cctx.beginPath(); cctx.moveTo(0, gy); cctx.lineTo(w, gy); cctx.stroke();
+    }
+
+    // Outer neon border
+    cctx.strokeStyle = '#4ade80';
+    cctx.lineWidth = 4;
+    cctx.strokeRect(16, 16, w - 32, h - 32);
+
+    // 2. Header
+    cctx.textAlign = 'center';
+    cctx.fillStyle = '#f87171';
+    cctx.font = 'bold 18px sans-serif';
+    cctx.fillText('YOU WERE OVERRUN · SURVIVAL REPORT', w / 2, 66);
+
+    cctx.fillStyle = '#ffffff';
+    cctx.font = '900 54px sans-serif';
+    cctx.fillText('ZOMBIE RUN', w / 2, 126);
+
+    // 3. Character Sprite & Map Badge
+    const charId = state.player.characterId || 'male';
+    const charDef = (typeof CHARACTER_DEFS !== 'undefined' && CHARACTER_DEFS[charId]) || { name: '생존자' };
+    const mapNames = { city: '🏙️ 시티맵', snow: '❄️ 설원맵', jungle: '🌴 정글맵' };
+    const mapLabel = mapNames[selectedMap] || '🏙️ 시티맵';
+
+    cctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    cctx.beginPath();
+    cctx.roundRect(56, 152, w - 112, 116, 18);
+    cctx.fill();
+    cctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    cctx.lineWidth = 2;
+    cctx.stroke();
+
+    const spr = getPixelSprite(charId);
+    if (spr) {
+      cctx.save();
+      cctx.imageSmoothingEnabled = false;
+      cctx.translate(132, 210);
+      cctx.rotate(-0.35);
+      const sc = 4.6;
+      cctx.drawImage(spr, (-spr.width * sc) / 2, (-spr.height * sc) / 2, spr.width * sc, spr.height * sc);
+      cctx.restore();
+    }
+
+    cctx.textAlign = 'left';
+    cctx.fillStyle = '#4ade80';
+    cctx.font = 'bold 26px sans-serif';
+    cctx.fillText(charDef.name, 204, 202);
+    cctx.fillStyle = '#94a3b8';
+    cctx.font = 'bold 20px sans-serif';
+    cctx.fillText(`전장: ${mapLabel}`, 204, 238);
+
+    // 4. Parody Quote
+    cctx.fillStyle = 'rgba(250, 204, 21, 0.09)';
+    cctx.beginPath();
+    cctx.roundRect(56, 290, w - 112, 92, 14);
+    cctx.fill();
+    cctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+    cctx.lineWidth = 1.5;
+    cctx.stroke();
+
+    cctx.textAlign = 'center';
+    cctx.fillStyle = '#fef08a';
+    cctx.font = 'italic bold 20px sans-serif';
+    const quote = gameoverQuoteEl.textContent || '“나는 생각한다, 고로 도망친다.”';
+    drawWrappedText(cctx, quote, w / 2, 330, w - 160, 28);
+
+    // 5. Main 4 Stats
+    const lvLabel = state.level >= MAX_DIFFICULTY_LEVEL ? `LV.${state.level} MAX` : `LV.${state.level}`;
+    const stats = [
+      { label: '생존 시간', val: formatTime(state.elapsed), color: '#4ade80' },
+      { label: '처치한 좀비', val: `${state.kills.toLocaleString()}마리`, color: '#ffffff' },
+      { label: '최종 점수', val: state.score.toLocaleString(), color: '#38bdf8' },
+      { label: '도달 난이도', val: lvLabel, color: '#fb923c' },
+    ];
+    for (let i = 0; i < 4; i++) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const bx = 56 + col * 314;
+      const by = 406 + row * 124;
+      cctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+      cctx.beginPath();
+      cctx.roundRect(bx, by, 294, 108, 16);
+      cctx.fill();
+      cctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      cctx.stroke();
+
+      cctx.fillStyle = '#94a3b8';
+      cctx.font = 'bold 18px sans-serif';
+      cctx.fillText(stats[i].label, bx + 147, by + 38);
+
+      cctx.fillStyle = stats[i].color;
+      cctx.font = '900 34px sans-serif';
+      cctx.fillText(stats[i].val, bx + 147, by + 84);
+    }
+
+    // 6. Zombie Kill Breakdown
+    const kills = [
+      { label: '🧟 일반 좀비', val: state.killsByType.normal, color: '#4ade80' },
+      { label: '⚡ 러너 좀비', val: state.killsByType.runner, color: '#facc15' },
+      { label: '💪 브루트 좀비', val: state.killsByType.brute, color: '#f87171' },
+    ];
+    for (let i = 0; i < 3; i++) {
+      const kx = 56 + i * 206;
+      const ky = 668;
+      cctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      cctx.beginPath();
+      cctx.roundRect(kx, ky, 196, 94, 14);
+      cctx.fill();
+      cctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+      cctx.stroke();
+
+      cctx.fillStyle = '#94a3b8';
+      cctx.font = 'bold 17px sans-serif';
+      cctx.fillText(kills[i].label, kx + 98, ky + 34);
+
+      cctx.fillStyle = kills[i].color;
+      cctx.font = '900 28px sans-serif';
+      cctx.fillText(kills[i].val.toLocaleString(), kx + 98, ky + 74);
+    }
+
+    // 7. Footer CTA
+    cctx.fillStyle = '#fbbf24';
+    cctx.font = 'bold 24px sans-serif';
+    cctx.fillText('👉 나보다 오래 버틸 수 있어?', w / 2, 830);
+
+    cctx.fillStyle = '#64748b';
+    cctx.font = '16px sans-serif';
+    cctx.fillText(window.location.origin + window.location.pathname, w / 2, 868);
+
+    card.toBlob((blob) => resolve(blob), 'image/png');
+  });
+}
+
 async function shareRecord() {
   if (!state) return;
   const lvLabel = state.level >= MAX_DIFFICULTY_LEVEL ? `LV.${state.level} MAX` : `LV.${state.level}`;
   const shareUrl = window.location.href;
   const text =
     `🧟‍♂️ [ZOMBIE RUN] 생존 기록 공유!\n` +
-    `⏱️ 생존 시간: ${formatTime(state.elapsed)}\n` +
-    `💀 처치한 좀비: ${state.kills.toLocaleString()}마리 (${state.score.toLocaleString()}점)\n` +
-    `🔥 도달 난이도: ${lvLabel}\n` +
+    `⏱️ 생존 시간: ${formatTime(state.elapsed)} | 처치: ${state.kills.toLocaleString()}마리 (${lvLabel})\n` +
     `👉 나보다 오래 버틸 수 있어?\n${shareUrl}`;
+
+  try {
+    const blob = await generateRecordCardBlob();
+    if (blob) {
+      const file = new File([blob], 'zombie-run-record.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: 'ZOMBIE RUN — 내 생존 기록',
+            text,
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      // 파일 공유 미지원(PC 등): PNG 이미지 자동 다운로드 + 텍스트 클립보드 복사
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'zombie-run-record.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  } catch {}
 
   if (navigator.share) {
     try {
-      await navigator.share({
-        title: 'ZOMBIE RUN — 내 생존 기록',
-        text,
-      });
+      await navigator.share({ title: 'ZOMBIE RUN — 내 생존 기록', text });
       return;
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -428,11 +704,8 @@ async function shareRecord() {
 
   try {
     await navigator.clipboard.writeText(text);
-    shareFeedback.classList.remove('hidden');
-  } catch {
-    // 최후 폴백: SMS 링크 시도
-    window.location.href = `sms:?body=${encodeURIComponent(text)}`;
-  }
+  } catch {}
+  shareFeedback.classList.remove('hidden');
 }
 
 function triggerGameOver() {
