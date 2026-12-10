@@ -780,6 +780,10 @@ body {
 }
 
 /* First-visit Intro Video Overlay */
+html.intro-seen .intro-overlay {
+  display: none !important;
+}
+
 .intro-overlay {
   position: fixed;
   inset: 0;

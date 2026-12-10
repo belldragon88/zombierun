@@ -1,5 +1,5 @@
 const STORAGE_KEY = 'zombie_run_best_v1';
-const INTRO_SEEN_KEY = 'zombie_run_intro_seen_v1';
+const INTRO_SEEN_KEY = 'zombie_run_intro_seen_v2';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -7,7 +7,6 @@ const ctx = canvas.getContext('2d');
 // UI Elements
 const introOverlay = document.getElementById('intro-overlay');
 const introVideo = document.getElementById('intro-video');
-const introLoading = document.getElementById('intro-loading');
 const btnSkipIntro = document.getElementById('btn-skip-intro');
 const btnIntroSound = document.getElementById('btn-intro-sound');
 
@@ -324,8 +323,10 @@ function closeIntro() {
   try {
     localStorage.setItem(INTRO_SEEN_KEY, '1');
   } catch {}
+  document.documentElement.classList.add('intro-seen');
   if (introVideo) {
     introVideo.pause();
+    introVideo.innerHTML = '';
     introVideo.removeAttribute('src');
     introVideo.load();
   }
@@ -340,19 +341,14 @@ function initIntro() {
   try {
     seen = localStorage.getItem(INTRO_SEEN_KEY) === '1';
   } catch {}
-  if (seen) return;
+  if (seen) {
+    closeIntro();
+    return;
+  }
 
-  introOverlay.classList.remove('hidden');
   introVideo.muted = true;
   introVideo.defaultMuted = true;
-  introVideo.autoplay = true;
-  introVideo.setAttribute('playsinline', '');
-  introVideo.src = 'assets/intro.mp4';
-  introVideo.preload = 'auto';
-  introVideo.load();
-  introVideo.play().catch(() => {
-    if (introLoading) introLoading.textContent = '▶️ 화면을 터치하면 재생됩니다 (또는 SKIP)';
-  });
+  introVideo.play().catch(() => {});
 
   introOverlay.addEventListener('click', (e) => {
     if (e.target === btnSkipIntro || e.target === btnIntroSound) return;
@@ -361,11 +357,7 @@ function initIntro() {
     }
   });
 
-  introVideo.addEventListener('playing', () => {
-    if (introLoading) introLoading.classList.add('hidden');
-  });
   introVideo.addEventListener('ended', closeIntro);
-  introVideo.addEventListener('error', closeIntro);
   if (btnSkipIntro) {
     btnSkipIntro.addEventListener('click', closeIntro);
   }
