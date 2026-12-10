@@ -796,7 +796,7 @@ const PICKUP_POOL = [
   { kind: 'support', sub: 'specops', weight: 13, icon: '🚁', label: '특수부대', color: '#84cc16' },
   { kind: 'special', sub: 'bomb', weight: 14, icon: '💣', label: '폭탄', color: '#f87171' },
   { kind: 'special', sub: 'nuke', weight: 6, icon: '☢️', label: '핵폭탄', color: '#fde047' },
-  { kind: 'special', sub: 'cooldown', weight: 15, icon: '❄️', label: '난이도 다운', color: '#67e8f9' },
+  { kind: 'special', sub: 'cooldown', weight: 20, icon: '❄️', label: '난이도 다운', color: '#67e8f9' },
   { kind: 'repair', sub: 'repair', weight: 12, icon: '🔧', label: '수리 키트', color: '#4ade80' },
 ];
 
@@ -1463,12 +1463,12 @@ function collectPickup(item) {
     } else if (item.sub === 'nuke') {
       startNukeCountdown();
     } else if (item.sub === 'cooldown') {
-      state.difficultyTime = Math.max(0, state.difficultyTime - 20);
+      state.difficultyTime = Math.max(0, state.difficultyTime - DIFFICULTY_STEP_SECONDS);
       state.difficultyRatio = clamp(state.difficultyTime / MAX_DIFFICULTY_TIME, 0, 1);
       state.level = Math.max(1, Math.min(MAX_DIFFICULTY_LEVEL, 1 + Math.floor(state.difficultyTime / DIFFICULTY_STEP_SECONDS)));
       sound.playPickup('heal');
-      addFloatingText(p.x, p.y - 28, `❄️ 난이도 DOWN! (LV.${state.level})`, '#67e8f9');
-      showToast(`❄️ 위협 레벨 감소! 현재 난이도 LV.${state.level}`, 2.4);
+      addFloatingText(p.x, p.y - 28, `❄️ 난이도 -1 (LV.${state.level})`, '#67e8f9');
+      showToast(`❄️ 위협 레벨 1단계 하락! 현재 난이도 LV.${state.level}`, 2.4);
     }
   }
 }
