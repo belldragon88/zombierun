@@ -343,10 +343,22 @@ function initIntro() {
   if (seen) return;
 
   introOverlay.classList.remove('hidden');
+  introVideo.muted = true;
+  introVideo.defaultMuted = true;
+  introVideo.autoplay = true;
+  introVideo.setAttribute('playsinline', '');
   introVideo.src = 'assets/intro.mp4';
   introVideo.preload = 'auto';
+  introVideo.load();
   introVideo.play().catch(() => {
-    if (introLoading) introLoading.textContent = '▶️ 화면을 터치하거나 SKIP을 눌러주세요';
+    if (introLoading) introLoading.textContent = '▶️ 화면을 터치하면 재생됩니다 (또는 SKIP)';
+  });
+
+  introOverlay.addEventListener('click', (e) => {
+    if (e.target === btnSkipIntro || e.target === btnIntroSound) return;
+    if (introVideo.paused) {
+      introVideo.play().catch(() => {});
+    }
   });
 
   introVideo.addEventListener('playing', () => {
