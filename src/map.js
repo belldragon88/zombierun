@@ -12,9 +12,14 @@ const WORLD_MAX = (MAP_TILE_MAX + 1) * TILE_SIZE; //  1664 (Ï¥ù 3200 x 3200px Í≥
 
 let currentMapTheme = 'city'; // 'city' | 'snow' | 'jungle'
 let cachedPatterns = null;
+const tileInfoCache = new Map();
 
 function setMapTheme(theme) {
-  currentMapTheme = theme || 'city';
+  const next = theme || 'city';
+  if (next !== currentMapTheme) {
+    currentMapTheme = next;
+    tileInfoCache.clear();
+  }
 }
 
 function ensurePatterns(ctx) {
@@ -155,6 +160,16 @@ function mod(n, m) {
 }
 
 function getTileInfo(tx, ty) {
+  const key = (tx + 512) * 1024 + (ty + 512);
+  const cached = tileInfoCache.get(key);
+  if (cached) return cached;
+
+  const info = computeTileInfo(tx, ty);
+  tileInfoCache.set(key, info);
+  return info;
+}
+
+function computeTileInfo(tx, ty) {
   const rnd = hash2D(tx, ty);
   const rnd2 = hash2D(tx + 97, ty - 53);
   const nearOrigin = Math.abs(tx) <= 1 && Math.abs(ty) <= 1;

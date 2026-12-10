@@ -76,6 +76,8 @@ const GAMEOVER_QUOTES = [
 ];
 
 const btnStart = document.getElementById('btn-start');
+const btnShare = document.getElementById('btn-share');
+const shareFeedback = document.getElementById('share-feedback');
 const btnRetry = document.getElementById('btn-retry');
 const btnResume = document.getElementById('btn-resume');
 const btnRestartPause = document.getElementById('btn-restart-pause');
@@ -295,7 +297,8 @@ function addShake(power, duration) {
 }
 
 function resizeCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // 모바일에서는 DPR 1로 픽셀 부하 4배 절감 + 픽셀 아트 선명도 유지
+  const dpr = window.innerWidth <= 680 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
   canvas.width = Math.floor(window.innerWidth * dpr);
   canvas.height = Math.floor(window.innerHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -360,6 +363,7 @@ canvas.addEventListener('touchend', () => {
 // UI Buttons
 btnStart.addEventListener('click', startGame);
 btnRetry.addEventListener('click', startGame);
+btnShare.addEventListener('click', shareRecord);
 btnResume.addEventListener('click', togglePause);
 btnRestartPause.addEventListener('click', startGame);
 btnPause.addEventListener('click', togglePause);
@@ -383,6 +387,7 @@ function startGame() {
   bossCooldownBanner.classList.add('hidden');
   bossAlarmOverlay.classList.add('hidden');
   eventToast.classList.add('hidden');
+  shareFeedback.classList.add('hidden');
   spawnInitialItems();
   lastFrameTime = performance.now();
 }
@@ -395,6 +400,38 @@ function togglePause() {
     gameState = 'playing';
     pauseScreen.classList.add('hidden');
     lastFrameTime = performance.now();
+  }
+}
+
+async function shareRecord() {
+  if (!state) return;
+  const lvLabel = state.level >= MAX_DIFFICULTY_LEVEL ? `LV.${state.level} MAX` : `LV.${state.level}`;
+  const shareUrl = window.location.href;
+  const text =
+    `🧟‍♂️ [ZOMBIE RUN] 생존 기록 공유!\n` +
+    `⏱️ 생존 시간: ${formatTime(state.elapsed)}\n` +
+    `💀 처치한 좀비: ${state.kills.toLocaleString()}마리 (${state.score.toLocaleString()}점)\n` +
+    `🔥 도달 난이도: ${lvLabel}\n` +
+    `👉 나보다 오래 버틸 수 있어?\n${shareUrl}`;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'ZOMBIE RUN — 내 생존 기록',
+        text,
+      });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(text);
+    shareFeedback.classList.remove('hidden');
+  } catch {
+    // 최후 폴백: SMS 링크 시도
+    window.location.href = `sms:?body=${encodeURIComponent(text)}`;
   }
 }
 
@@ -413,6 +450,7 @@ function triggerGameOver() {
   killNormalEl.textContent = state.killsByType.normal.toLocaleString();
   killRunnerEl.textContent = state.killsByType.runner.toLocaleString();
   killBruteEl.textContent = state.killsByType.brute.toLocaleString();
+  shareFeedback.classList.add('hidden');
 
   const { isNew } = saveBest(state.elapsed, state.score);
   newRecordBadge.classList.toggle('hidden', !isNew);
@@ -505,9 +543,8 @@ function spawnZombie() {
   const maxZombies = Math.floor(28 + Math.pow(state.difficultyRatio, 1.15) * 552);
   if (state.zombies.length >= maxZombies) return;
 
-  const scale = getViewScale();
-  const viewDiag = Math.hypot(window.innerWidth / scale, window.innerHeight / scale) * 0.5;
-  const spawnDist = Math.max(380, viewDiag + randRange(40, 130));
+  // 시야 안개 경계 바로 바깥에서 스폰 -> 모바일에서도 좀비가 늦지 않고 즉시 시야로 걸어나옴
+  const spawnDist = state.visionOuter + randRange(35, 110);
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
@@ -1586,11 +1623,12 @@ function update(dt) {
     }
   }
 
-  // 좀비 간 간단한 겹침 해소 (뭉침 방지, 보스는 제외)
+  // 좀비 간 간단한 겹침 해소 (뭉침 방지, 보스 및 원거리 좀비 제외로 모바일 최적화)
   for (let i = 0; i < state.zombies.length; i++) {
     const a = state.zombies[i];
     if (a.isBoss) continue;
-    for (let j = i + 1; j < Math.min(i + 10, state.zombies.length); j++) {
+    if (Math.abs(a.x - p.x) > 650 || Math.abs(a.y - p.y) > 650) continue;
+    for (let j = i + 1; j < Math.min(i + 8, state.zombies.length); j++) {
       const b = state.zombies[j];
       if (b.isBoss) continue;
       const dx = b.x - a.x;
