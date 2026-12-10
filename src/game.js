@@ -7,6 +7,7 @@ const ctx = canvas.getContext('2d');
 // UI Elements
 const introOverlay = document.getElementById('intro-overlay');
 const introVideo = document.getElementById('intro-video');
+const btnIntroPlay = document.getElementById('btn-intro-play');
 const btnSkipIntro = document.getElementById('btn-skip-intro');
 const btnIntroSound = document.getElementById('btn-intro-sound');
 
@@ -320,10 +321,6 @@ function isIntroOpen() {
 }
 
 function closeIntro() {
-  try {
-    localStorage.setItem(INTRO_SEEN_KEY, '1');
-  } catch {}
-  document.documentElement.classList.add('intro-seen');
   if (introVideo) {
     introVideo.pause();
     introVideo.innerHTML = '';
@@ -337,21 +334,43 @@ function closeIntro() {
 
 function initIntro() {
   if (!introOverlay || !introVideo) return;
-  let seen = false;
-  try {
-    seen = localStorage.getItem(INTRO_SEEN_KEY) === '1';
-  } catch {}
-  if (seen) {
-    closeIntro();
-    return;
+
+  const tryAutoPlay = () => {
+    if (!isIntroOpen()) return;
+    introVideo.muted = true;
+    introVideo.defaultMuted = true;
+    const p = introVideo.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        if (btnIntroPlay && isIntroOpen()) {
+          btnIntroPlay.classList.remove('hidden');
+        }
+      });
+    }
+  };
+
+  tryAutoPlay();
+
+  introVideo.addEventListener('loadeddata', () => {
+    if (introVideo.paused) tryAutoPlay();
+  });
+  introVideo.addEventListener('canplay', () => {
+    if (introVideo.paused) tryAutoPlay();
+  });
+  introVideo.addEventListener('playing', () => {
+    if (btnIntroPlay) btnIntroPlay.classList.add('hidden');
+  });
+
+  if (btnIntroPlay) {
+    btnIntroPlay.addEventListener('click', (e) => {
+      e.stopPropagation();
+      introVideo.muted = true;
+      introVideo.play().catch(() => {});
+    });
   }
 
-  introVideo.muted = true;
-  introVideo.defaultMuted = true;
-  introVideo.play().catch(() => {});
-
   introOverlay.addEventListener('click', (e) => {
-    if (e.target === btnSkipIntro || e.target === btnIntroSound) return;
+    if (e.target === btnSkipIntro || e.target === btnIntroSound || e.target === btnIntroPlay) return;
     if (introVideo.paused) {
       introVideo.play().catch(() => {});
     }

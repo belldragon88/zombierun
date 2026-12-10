@@ -779,11 +779,7 @@ body {
   color: #4ade80;
 }
 
-/* First-visit Intro Video Overlay */
-html.intro-seen .intro-overlay {
-  display: none !important;
-}
-
+/* Intro Video Overlay */
 .intro-overlay {
   position: fixed;
   inset: 0;
@@ -792,6 +788,20 @@ html.intro-seen .intro-overlay {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.intro-play-btn {
+  position: absolute;
+  padding: 14px 24px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #052e16;
+  background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 8px 28px rgba(34, 197, 94, 0.45);
+  z-index: 52;
 }
 
 #intro-video {

@@ -4,20 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZOMBIE RUN — Top-Down Arcade Survival</title>
-  <link rel="stylesheet" href="style.css?v=3" />
-  <script>
-    try {
-      if (localStorage.getItem('zombie_run_intro_seen_v2') === '1') {
-        document.documentElement.classList.add('intro-seen');
-      }
-    } catch (e) {}
-  </script>
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <div id="intro-overlay" class="intro-overlay">
     <video id="intro-video" autoplay muted playsinline webkit-playsinline preload="auto">
       <source src="assets/intro.mp4" type="video/mp4" />
     </video>
+    <button id="btn-intro-play" type="button" class="intro-play-btn hidden">▶️ 터치해서 인트로 보기</button>
     <button id="btn-intro-sound" type="button" class="intro-sound-btn">🔇 소리 켜기</button>
     <button id="btn-skip-intro" type="button" class="intro-skip-btn">SKIP ⏭️</button>
   </div>
@@ -269,10 +263,10 @@
     </div>
   </div>
 
-  <script src="src/constants.js?v=3"></script>
-  <script src="src/audio.js?v=3"></script>
-  <script src="src/sprites.js?v=3"></script>
-  <script src="src/map.js?v=3"></script>
-  <script src="src/game.js?v=3"></script>
+  <script src="src/constants.js?v=4"></script>
+  <script src="src/audio.js?v=4"></script>
+  <script src="src/sprites.js?v=4"></script>
+  <script src="src/map.js?v=4"></script>
+  <script src="src/game.js?v=4"></script>
 </body>
 </html>
