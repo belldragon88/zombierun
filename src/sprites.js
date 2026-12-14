@@ -122,6 +122,40 @@ const SPRITE_PALETTES = {
     'c': '#3f6212', // 올리브 전술복
     'C': '#65a30d', // 어깨 패드
   },
+  prop_wreck: {
+    't': '#0f172a', // 타이어
+    'd': '#475569', // 차체 회색
+    'D': '#334155', // 차체 어두움
+    'u': '#9a3412', // 녹슨 부위
+    'i': '#1e293b', // 깨진 유리
+    'x': '#64748b', // 하이라이트
+  },
+  prop_trash: {
+    'b': '#166534', // 쓰레기통 녹색
+    'B': '#14532d', // 쓰레기통 음영
+    'd': '#1e293b', // 검은 쓰레기봉투
+    'D': '#0f172a', // 봉투 어두움
+    'p': '#94a3b8', // 캔/종이
+  },
+  prop_boxes: {
+    'o': '#b45309', // 박스 밝음
+    'O': '#78350f', // 박스 어두움
+    't': '#fde68a', // 테이프
+    'l': '#d97706', // 테두리
+  },
+  prop_bike: {
+    'w': '#94a3b8', // 바퀴 림
+    't': '#1e293b', // 타이어
+    'f': '#dc2626', // 빨간 프레임
+    's': '#475569', // 안장/핸들
+  },
+  prop_barrel: {
+    'r': '#ef4444', // 밝은 빨강
+    'R': '#b91c1c', // 진한 빨강
+    'y': '#fde047', // 경고 노랑 띠
+    'Y': '#ca8a04', // 노랑 음영
+    'm': '#cbd5e1', // 금속 테두리
+  },
 };
 
 const SPRITE_MAPS = {
@@ -404,6 +438,59 @@ const SPRITE_MAPS = {
     '..kcccccccck..',
     '...kkCCCCkk...',
     '.....kkkk.....',
+  ],
+  prop_wreck: [
+    '...kkkk........kkkk.....',
+    '..kttttkkkkkkkkttttk....',
+    '.kDddddddddiiiiidddDk...',
+    'kDdddddddiiiiiiiidddDk..',
+    'kDuudddDDddddddddddddk..',
+    'kDuudddDDddddddddddddk..',
+    'kDdddddddiiiiiiiidddDk..',
+    '.kDddddddddiiiiidddDk...',
+    '..kttttkkkkkkkkttttk....',
+    '...kkkk........kkkk.....',
+  ],
+  prop_trash: [
+    '..kkkkkkkk....',
+    '.kbbbbbbbbk...',
+    'kBbbbbbbbbBk..',
+    'kBbbbbbbbbBk..',
+    'kBBBBBBBBBBk..',
+    '.kkkkkkkkkk...',
+    '......kddddk..',
+    '.....kdDDDDdk.',
+    '......kkkkkk..',
+  ],
+  prop_boxes: [
+    '.kkkkkkkkk......',
+    'koolllllook.....',
+    'koOOlllOOokkkkk.',
+    'koOllllllOkoolok',
+    'kOOOOOOOOOkoOtok',
+    '.kkkkkkkkkkOOook',
+    '..........kkkkkk',
+  ],
+  prop_bike: [
+    '..kkk......kkk..',
+    '.ktwtk.ss.ktwtk.',
+    'ktwffwkkkkwffwtk',
+    'ktwfwksssskwfwtk',
+    '.ktwtk....ktwtk.',
+    '..kkk......kkk..',
+  ],
+  prop_barrel: [
+    '..kkkkkkkk..',
+    '.kmmmmmmmmk.',
+    'krrrrrrrrrrk',
+    'krrRRRRRRrrk',
+    'kyyyyyyyyyyk',
+    'kyYYYYYYYYyk',
+    'krrrrrrrrrrk',
+    'krrRRRRRRrrk',
+    'kRRRRRRRRRRk',
+    '.kmmmmmmmmk.',
+    '..kkkkkkkk..',
   ],
 };
 

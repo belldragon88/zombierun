@@ -27,6 +27,9 @@ const SCOPE_VISION_OUTER = 660;
 const SCOPE_DURATION = 30;
 const DRONE_DURATION = 40;
 const SPECOPS_DURATION = 30;
+const BARREL_TARGET_RANGE = 200;
+const NAPALM_DURATION = 8.0;
+const NAPALM_RADIUS = 130;
 
 const WEAPONS = {
   machinegun: {
@@ -254,7 +257,7 @@ const ZOMBIE_TYPES = {
     id: 'normal',
     radius: 15,
     hp: 38,
-    speed: 76,
+    speed: 56,
     damage: 12,
     score: 10,
     color: '#4ade80',
@@ -264,7 +267,7 @@ const ZOMBIE_TYPES = {
     id: 'runner',
     radius: 13,
     hp: 26,
-    speed: 115,
+    speed: 84,
     damage: 10,
     score: 18,
     color: '#facc15',
@@ -274,7 +277,7 @@ const ZOMBIE_TYPES = {
     id: 'brute',
     radius: 22,
     hp: 125,
-    speed: 56,
+    speed: 42,
     damage: 22,
     score: 35,
     color: '#f87171',
