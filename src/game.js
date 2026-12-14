@@ -956,7 +956,7 @@ function spawnZombie() {
     }
     if (!valid) continue;
 
-    const hpMult = 0.72 + state.difficultyRatio * 0.26;
+    const hpMult = 0.82 + state.difficultyRatio * 0.43;
     const speedMult = 1 + state.difficultyRatio * 0.14;
 
     state.zombies.push({
@@ -987,8 +987,8 @@ const BOSS_ROTATION = [
     icon: '🧬',
     toastName: '돌연변이 거수 (MUTANT COLOSSUS)',
     radius: 132,
-    speedBase: 60,
-    speedStep: 3,
+    speedBase: 88,
+    speedStep: 5,
     color: '#991b1b',
     headColor: '#450a0a',
   },
@@ -998,8 +998,8 @@ const BOSS_ROTATION = [
     icon: '🧟',
     toastName: '초거대 거인 좀비 (TITAN GIANT)',
     radius: 146,
-    speedBase: 54,
-    speedStep: 2.8,
+    speedBase: 80,
+    speedStep: 4.5,
     color: '#3f6212',
     headColor: '#1a2e05',
   },
@@ -1009,8 +1009,8 @@ const BOSS_ROTATION = [
     icon: '🐍',
     toastName: '거대 뱀 좀비 (NECRO SERPENT)',
     radius: 88,
-    speedBase: 74,
-    speedStep: 3.5,
+    speedBase: 108,
+    speedStep: 5.5,
     color: '#065f46',
     headColor: '#022c22',
   },
@@ -1069,7 +1069,7 @@ function spawnBoss() {
     radius: bossDef.radius,
     hp: bossHp,
     maxHp: bossHp,
-    speed: bossDef.speedBase + Math.min(22, (state.bossCount - 1) * bossDef.speedStep),
+    speed: bossDef.speedBase + Math.min(28, (state.bossCount - 1) * bossDef.speedStep),
     damage: 45,
     score: 1000 * state.bossCount,
     color: bossDef.color,
