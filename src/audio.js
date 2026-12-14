@@ -3,17 +3,23 @@ class SoundEngine {
     this.ctx = null;
     this.masterGain = null;
     this.bgmGain = null;
+    this.bgmGuitarBus = null;
+    this.bgmBassBus = null;
     this.sfxGain = null;
+    this.sfxDistBus = null;
     this.noiseBuffer = null;
     this.distCurve = null;
 
     this.muted = false;
     this.lastFlameAt = 0;
+    this.lastShotAt = 0;
     this.lastGrowlAt = 0;
     this.lastImpactAt = 0;
     this.lastKillAt = 0;
+    this.activeSfxVoices = 0;
+    this.maxSfxVoices = 14;
 
-    // BGM Sequencer state (Doom 2 "Running from Evil" inspired E-minor groove)
+    // BGM Sequencer state (32-bar / 512-step Doom 1 E1M1 inspired multi-section arrangement)
     this.bgmPlaying = false;
     this.bgmPaused = false;
     this.bgmMode = 'normal'; // 'normal' | 'boss' | 'nuke'
@@ -37,26 +43,7 @@ class SoundEngine {
 
   _setupBuses() {
     const ctx = this.ctx;
-    const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-14, ctx.currentTime);
-    compressor.knee.setValueAtTime(16, ctx.currentTime);
-    compressor.ratio.setValueAtTime(6, ctx.currentTime);
-    compressor.attack.setValueAtTime(0.003, ctx.currentTime);
-    compressor.release.setValueAtTime(0.18, ctx.currentTime);
-
-    this.masterGain = ctx.createGain();
-    this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.9, ctx.currentTime);
-
-    this.bgmGain = ctx.createGain();
-    this.bgmGain.gain.setValueAtTime(0.36, ctx.currentTime);
-
-    this.sfxGain = ctx.createGain();
-    this.sfxGain.gain.setValueAtTime(0.88, ctx.currentTime);
-
-    this.bgmGain.connect(compressor);
-    this.sfxGain.connect(compressor);
-    compressor.connect(this.masterGain);
-    this.masterGain.connect(ctx.destination);
+    const t = ctx.currentTime;
 
     // Pre-generate 2s white noise buffer for zero-allocation SFX
     const length = ctx.sampleRate * 2;
@@ -66,14 +53,65 @@ class SoundEngine {
       data[i] = Math.random() * 2 - 1;
     }
 
-    // Pre-generate soft/hard clipping curve for distorted guitar & punchy guns
+    // Smooth overdrive curve (warm saturation, not harsh digital clipping)
     const samples = 256;
     this.distCurve = new Float32Array(samples);
-    const k = 28;
+    const k = 16;
     for (let i = 0; i < samples; i++) {
       const x = (i * 2) / samples - 1;
       this.distCurve[i] = ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
     }
+
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-15, t);
+    compressor.knee.setValueAtTime(18, t);
+    compressor.ratio.setValueAtTime(5, t);
+    compressor.attack.setValueAtTime(0.004, t);
+    compressor.release.setValueAtTime(0.2, t);
+
+    this.masterGain = ctx.createGain();
+    this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.9, t);
+
+    this.bgmGain = ctx.createGain();
+    this.bgmGain.gain.setValueAtTime(0.32, t);
+
+    this.sfxGain = ctx.createGain();
+    this.sfxGain.gain.setValueAtTime(0.88, t);
+
+    // Persistent shared BGM Guitar Bus (1 WaveShaper + warm cabinet LP filter -> zero per-note DSP allocation!)
+    const bgmShaper = ctx.createWaveShaper();
+    bgmShaper.curve = this.distCurve;
+    const bgmCab = ctx.createBiquadFilter();
+    bgmCab.type = 'lowpass';
+    bgmCab.frequency.setValueAtTime(2100, t);
+    bgmCab.Q.setValueAtTime(0.7, t);
+    this.bgmGuitarBus = ctx.createGain();
+    this.bgmGuitarBus.gain.setValueAtTime(0.65, t);
+    this.bgmGuitarBus.connect(bgmShaper);
+    bgmShaper.connect(bgmCab);
+    bgmCab.connect(this.bgmGain);
+
+    // Persistent shared BGM Bass Bus
+    const bassLp = ctx.createBiquadFilter();
+    bassLp.type = 'lowpass';
+    bassLp.frequency.setValueAtTime(480, t);
+    this.bgmBassBus = ctx.createGain();
+    this.bgmBassBus.gain.setValueAtTime(0.95, t);
+    this.bgmBassBus.connect(bassLp);
+    bassLp.connect(this.bgmGain);
+
+    // Persistent shared SFX Distortion Bus
+    const sfxShaper = ctx.createWaveShaper();
+    sfxShaper.curve = this.distCurve;
+    this.sfxDistBus = ctx.createGain();
+    this.sfxDistBus.gain.setValueAtTime(0.85, t);
+    this.sfxDistBus.connect(sfxShaper);
+    sfxShaper.connect(this.sfxGain);
+
+    this.bgmGain.connect(compressor);
+    this.sfxGain.connect(compressor);
+    compressor.connect(this.masterGain);
+    this.masterGain.connect(ctx.destination);
   }
 
   toggleMute() {
@@ -84,7 +122,7 @@ class SoundEngine {
     return this.muted;
   }
 
-  // ==================== BGM SEQUENCER (DOOM 2 VARIATION) ====================
+  // ==================== BGM SEQUENCER (32-BAR E1M1 VARIATION) ====================
   startBgm(mode = 'normal') {
     this.init();
     this.bgmMode = mode;
@@ -98,7 +136,7 @@ class SoundEngine {
 
     this.bgmTimer = setInterval(() => {
       this._scheduleBgm();
-    }, 25);
+    }, 30);
   }
 
   stopBgm() {
@@ -128,137 +166,166 @@ class SoundEngine {
       }
       return;
     }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+      return;
+    }
 
-    const bpm = this.bgmMode === 'boss' ? 212 : this.bgmMode === 'nuke' ? 114 : 192;
+    const bpm = this.bgmMode === 'boss' ? 172 : this.bgmMode === 'nuke' ? 108 : 156;
     const stepDur = 60 / bpm / 4; // 16th note duration
-    const lookAhead = 0.12;
+    const lookAhead = 0.14;
+
+    // Catch up safely if tab was backgrounded
+    if (this.nextNoteTime < this.ctx.currentTime - 0.3) {
+      this.nextNoteTime = this.ctx.currentTime + 0.05;
+    }
 
     while (this.nextNoteTime < this.ctx.currentTime + lookAhead) {
       this._playBgmStep(this.bgmStep, this.nextNoteTime, stepDur);
       this.nextNoteTime += stepDur;
-      this.bgmStep = (this.bgmStep + 1) % 128;
+      this.bgmStep = (this.bgmStep + 1) % 512; // 32 bars (~49 seconds before loop!)
     }
   }
 
   _playBgmStep(step, t, stepDur) {
-    // 128-step (8-bar) high-octane Doom 1 E1M1 ("At Doom's Gate") thrash metal variation
-    const E2 = 82.41, G2 = 98.00, A2 = 110.00, Bb2 = 116.54, B2 = 123.47, C3 = 130.81, D3 = 146.83, Eb3 = 155.56, E3 = 164.81;
-    const F3 = 174.61, G3 = 196.00, A3 = 220.00, Bb3 = 233.08, B3 = 246.94, C4 = 261.63, D4 = 293.66, E4 = 329.63;
+    const E2 = 82.41, F2 = 87.31, G2 = 98.00, A2 = 110.00, Bb2 = 116.54, B2 = 123.47, C3 = 130.81, D3 = 146.83, Eb3 = 155.56, E3 = 164.81;
+    const F3 = 174.61, G3 = 196.00, A3 = 220.00, Bb3 = 233.08, B3 = 246.94, C4 = 261.63, D4 = 293.66, E4 = 329.63, F4 = 349.23, G4 = 392.00;
 
-    const bar = Math.floor(step / 16); // 0..7
+    const bar = Math.floor(step / 16); // 0..31
     const s = step % 16;
 
     if (this.bgmMode === 'nuke') {
       if (s === 0) {
         const padFreq = bar % 2 === 0 ? E2 : G2;
-        this._bgmSynthNote(padFreq, t, stepDur * 14, 'triangle', 0.24, 340);
+        this._bgmPad(padFreq, t, stepDur * 15, 0.22);
       }
       if (s === 8 && bar % 2 === 1) {
-        this._bgmSynthNote(E4, t, stepDur * 6, 'sine', 0.08, 900);
+        this._bgmLead(E4, t, stepDur * 6, 0.07);
       }
       return;
     }
 
-    // --- 1. AGGRESSIVE THRASH DRUMS ---
     const isBoss = this.bgmMode === 'boss';
-    // Crash cymbal on bar 0, 2, 4, 6
-    if (s === 0 && bar % 2 === 0) {
-      this._bgmCrash(t, 0.2);
-    }
-    // Relentless double-kick thrash pattern
-    const kickHit = s === 0 || s === 1 || s === 4 || s === 6 || s === 8 || s === 10 || s === 12 || s === 14 || (isBoss && s % 2 === 1);
-    if (kickHit) this._bgmKick(t, isBoss ? 0.56 : 0.48);
+    const section = Math.floor(bar / 8); // 0: E1M1 Riff, 1: Melodic Lift, 2: A-Minor Heavy Groove, 3: Bridge & Climax
+    const barInSec = bar % 8;
 
-    // Punchy thrash snare on 4 & 12 + fast snare roll on bar 3 & 7
-    if (s === 4 || s === 12 || (bar % 4 === 3 && (s === 13 || s === 14 || s === 15))) {
-      this._bgmSnare(t, s >= 13 ? 0.28 : 0.42);
+    // --- 1. DYNAMIC DRUMS (with section-specific groove & fills) ---
+    if (s === 0 && barInSec === 0) {
+      this._bgmCrash(t, 0.18);
     }
 
-    // Driving 16th/8th hi-hat
-    if (s % 2 === 0 || isBoss || bar >= 4) {
-      this._bgmHat(t, s % 4 === 2 ? 0.14 : 0.085);
-    }
-
-    // --- 2. AT DOOM'S GATE RIFF (HEAVY DISTORTED POWER CHORDS + CHUGGING PEDAL) ---
-    let riffNote = 0;
-    let riffDur = stepDur * 1.15;
-    let isAccent = false;
-
-    if (bar === 4 || bar === 5) {
-      const bRiff = {
-        0: A2, 1: A2, 2: A3,
-        4: A2, 5: A2, 6: G3,
-        8: A2, 9: A2, 10: F3,
-        12: A2, 13: A2, 14: Eb3,
-        15: bar === 4 ? E3 : F3,
-      };
-      riffNote = bRiff[s] || 0;
-      isAccent = s === 2 || s === 6 || s === 10 || s === 14 || s === 15;
-      if (bar === 5 && s === 14) riffDur = stepDur * 2.1;
-    } else if (bar === 7) {
-      const turn = { 0: B2, 2: B2, 3: D3, 4: Bb2, 6: A2, 8: G2, 10: E2, 12: G2, 14: B2, 15: D3 };
-      riffNote = turn[s] || 0;
-      isAccent = true;
-      riffDur = stepDur * 1.35;
+    let kickHit = false;
+    if (section === 2 && barInSec < 4) {
+      // Half-time heavy breakdown groove
+      kickHit = s === 0 || s === 3 || s === 6 || s === 10 || (isBoss && s === 14);
     } else {
-      const mainRiff = {
-        0: E2, 1: E2, 2: E3,
-        4: E2, 5: E2, 6: D3,
-        8: E2, 9: E2, 10: C3,
-        12: E2, 13: E2, 14: Bb2,
-        15: (bar % 2 === 0) ? B2 : C3,
-      };
-      riffNote = mainRiff[s] || 0;
-      isAccent = s === 2 || s === 6 || s === 10 || s === 14 || s === 15;
-      if (bar % 2 === 1 && s === 14) riffDur = stepDur * 1.9;
+      kickHit = s === 0 || s === 2 || s === 6 || s === 8 || s === 10 || (isBoss && s === 14);
+    }
+    if (kickHit) this._bgmKick(t, isBoss ? 0.52 : 0.44);
+
+    // Snare with fills at the end of every 4th/8th bar
+    if (s === 4 || s === 12 || (barInSec === 7 && (s === 14 || s === 15)) || (barInSec === 3 && s === 14)) {
+      this._bgmSnare(t, s >= 14 ? 0.24 : 0.36);
     }
 
-    if (riffNote > 0) {
-      this._bgmBass(riffNote, t, riffDur, isAccent ? 0.44 : 0.34);
-      // Power-chord wall (root + fifth)
-      this._bgmGuitar(riffNote * (isAccent ? 1 : 2), t, riffDur * 0.95, isAccent ? 0.26 : 0.17);
-      if (isAccent) {
-        this._bgmGuitar(riffNote * 1.498, t, riffDur * 0.9, 0.19); // Power chord 5th!
+    // Hi-hat (open/closed feel)
+    if (s % 2 === 0 || (isBoss && s % 4 === 3)) {
+      this._bgmHat(t, s % 4 === 2 ? 0.1 : 0.055);
+    }
+
+    // --- 2. MULTI-SECTION GUITAR & BASS ARRANGEMENT ---
+    let root = 0;
+    let accent = false;
+    let dur = stepDur * 1.25;
+
+    if (section === 0) {
+      // Section A (Bars 0-7): Classic Doom E1M1 E-minor riff
+      if (barInSec === 7) {
+        const turn = { 0: B2, 2: B2, 4: Bb2, 6: A2, 8: G2, 10: E2, 12: G2, 14: B2 };
+        root = turn[s] || 0;
+        accent = true;
+        dur = stepDur * 1.6;
+      } else {
+        const riffA = {
+          0: E2, 1: E2, 2: E3,
+          4: E2, 5: E2, 6: D3,
+          8: E2, 9: E2, 10: C3,
+          12: E2, 13: E2, 14: Bb2,
+          15: (barInSec % 2 === 0) ? B2 : 0,
+        };
+        root = riffA[s] || 0;
+        accent = s === 2 || s === 6 || s === 10 || s === 14 || s === 15;
+        if (barInSec % 2 === 1 && s === 14) dur = stepDur * 2.2;
+      }
+      if (barInSec >= 4 && barInSec <= 6) {
+        const leadA = { 2: E4, 6: D4, 10: C4, 14: Bb3, 15: barInSec % 2 === 0 ? B3 : 0 };
+        if (leadA[s]) this._bgmLead(leadA[s], t, stepDur * 2.1, 0.13);
+      }
+    } else if (section === 1) {
+      // Section B (Bars 8-15): Melodic Chorus Lift (Em -> C -> D -> B)
+      const prog = [E2, E2, C3, D3, E2, C3, G2, B2][barInSec];
+      const pat = { 0: prog, 3: prog, 6: prog * 1.5, 8: prog, 10: prog, 12: prog * 2, 14: prog };
+      root = pat[s] || 0;
+      accent = s === 0 || s === 6 || s === 12;
+      dur = stepDur * 1.65;
+      // Warm sustained pad + soaring melody
+      if (s === 0) this._bgmPad(prog * 2, t, stepDur * 14, 0.12);
+      const melB = [
+        { 0: E4, 4: G4, 8: F4, 12: E4 },
+        { 0: D4, 4: E4, 8: D4, 12: B3 },
+        { 0: C4, 4: E4, 8: G4, 12: E4 },
+        { 0: D4, 4: F4, 8: D4, 12: B3 },
+        { 0: E4, 4: G4, 8: E4, 12: D4 },
+        { 0: C4, 4: D4, 8: E4, 12: G4 },
+        { 0: B3, 4: D4, 8: G3, 12: B3 },
+        { 0: B3, 6: D4, 10: E4, 14: F4 },
+      ][barInSec];
+      if (melB && melB[s]) this._bgmLead(melB[s], t, stepDur * 3.2, 0.14);
+    } else if (section === 2) {
+      // Section C (Bars 16-23): Heavy A-minor E1M1 B-section + Breakdown
+      if (barInSec === 7) {
+        const turnC = { 0: E3, 2: Eb3, 4: D3, 6: C3, 8: B2, 10: A2, 12: G2, 14: E2 };
+        root = turnC[s] || 0;
+        accent = true;
+        dur = stepDur * 1.6;
+      } else {
+        const riffC = {
+          0: A2, 1: A2, 2: A3,
+          4: A2, 5: A2, 6: G3,
+          8: A2, 9: A2, 10: F3,
+          12: A2, 13: A2, 14: Eb3,
+          15: (barInSec % 2 === 0) ? E3 : 0,
+        };
+        root = riffC[s] || 0;
+        accent = s === 2 || s === 6 || s === 10 || s === 14 || s === 15;
+        if (barInSec % 2 === 1 && s === 14) dur = stepDur * 2.2;
+      }
+      if (barInSec >= 4) {
+        const leadC = { 2: A3, 6: G3, 10: F3, 14: Eb3 };
+        if (leadC[s]) this._bgmLead(leadC[s] * 2, t, stepDur * 2.0, 0.12);
+      }
+    } else {
+      // Section D (Bars 24-31): Tension Climb (C -> D -> Em -> B7) & Climax
+      const chordRoots = [C3, C3, D3, D3, E2, G2, A2, B2];
+      const cr = chordRoots[barInSec];
+      const patD = { 0: cr, 2: cr, 4: cr * 1.5, 6: cr, 8: cr, 10: cr * 2, 12: cr, 14: cr };
+      root = patD[s] || 0;
+      accent = s === 0 || s === 4 || s === 10;
+      dur = stepDur * 1.5;
+      if (s === 0) this._bgmPad(cr * 2, t, stepDur * 14, 0.13);
+      if (barInSec >= 4) {
+        const solo = { 0: E4, 3: D4, 6: C4, 8: B3, 11: D4, 14: E4 };
+        if (solo[s]) this._bgmLead(solo[s], t, stepDur * 2.4, 0.15);
       }
     }
 
-    // --- 3. SCREAMING OCTAVE LEAD (bars 1, 2, 3, 5, 6, 7) ---
-    if (bar === 1 || bar === 2 || bar === 3 || bar === 6) {
-      const leadMap = { 2: E4, 6: D4, 10: C4, 14: Bb3, 15: (bar % 2 === 0) ? B3 : C4 };
-      const lead = leadMap[s] || 0;
-      if (lead > 0) {
-        this._bgmLead(lead, t, stepDur * 1.9, isBoss ? 0.21 : 0.16);
-      }
-    } else if (bar === 5) {
-      const leadB = { 2: A3, 6: G3, 10: F3, 14: Eb3, 15: F3 };
-      const lead = leadB[s] || 0;
-      if (lead > 0) {
-        this._bgmLead(lead * 2, t, stepDur * 1.8, isBoss ? 0.19 : 0.15);
-      }
-    } else if (bar === 7) {
-      const leadTurn = { 0: B3, 4: Bb3, 6: A3, 8: G3, 12: E4 };
-      const lead = leadTurn[s] || 0;
-      if (lead > 0) {
-        this._bgmLead(lead, t, stepDur * 2.2, 0.18);
+    if (root > 0) {
+      this._bgmBass(root, t, dur, accent ? 0.42 : 0.3);
+      this._bgmGuitar(root * (accent ? 1 : 2), t, dur * 0.9, accent ? 0.24 : 0.15);
+      if (accent && isBoss) {
+        this._bgmGuitar(root * 1.498, t, dur * 0.85, 0.16);
       }
     }
-  }
-
-  _bgmCrash(t, gainVal) {
-    const ctx = this.ctx;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.setValueAtTime(3400, t);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(gainVal, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
-    src.connect(hp);
-    hp.connect(g);
-    g.connect(this.bgmGain);
-    src.start(t);
-    src.stop(t + 0.44);
   }
 
   _bgmKick(t, gainVal) {
@@ -266,46 +333,44 @@ class SoundEngine {
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(145, t);
+    osc.frequency.setValueAtTime(135, t);
     osc.frequency.exponentialRampToValueAtTime(42, t + 0.085);
     g.gain.setValueAtTime(gainVal, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
     osc.connect(g);
     g.connect(this.bgmGain);
     osc.start(t);
-    osc.stop(t + 0.15);
+    osc.stop(t + 0.14);
   }
 
   _bgmSnare(t, gainVal) {
     const ctx = this.ctx;
-    // Noise snap
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(1850, t);
+    bp.frequency.setValueAtTime(1700, t);
     bp.Q.setValueAtTime(0.9, t);
     const ng = ctx.createGain();
     ng.gain.setValueAtTime(gainVal, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
     src.connect(bp);
     bp.connect(ng);
     ng.connect(this.bgmGain);
     src.start(t);
-    src.stop(t + 0.14);
+    src.stop(t + 0.13);
 
-    // Body thump
     const osc = ctx.createOscillator();
     const og = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(190, t);
-    osc.frequency.exponentialRampToValueAtTime(95, t + 0.06);
-    og.gain.setValueAtTime(gainVal * 0.7, t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    osc.frequency.setValueAtTime(180, t);
+    osc.frequency.exponentialRampToValueAtTime(90, t + 0.055);
+    og.gain.setValueAtTime(gainVal * 0.65, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
     osc.connect(og);
     og.connect(this.bgmGain);
     osc.start(t);
-    osc.stop(t + 0.09);
+    osc.stop(t + 0.085);
   }
 
   _bgmHat(t, gainVal) {
@@ -314,15 +379,32 @@ class SoundEngine {
     src.buffer = this.noiseBuffer;
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.setValueAtTime(6800, t);
+    hp.frequency.setValueAtTime(7200, t);
     const g = ctx.createGain();
     g.gain.setValueAtTime(gainVal, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
     src.connect(hp);
     hp.connect(g);
     g.connect(this.bgmGain);
     src.start(t);
-    src.stop(t + 0.05);
+    src.stop(t + 0.045);
+  }
+
+  _bgmCrash(t, gainVal) {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(3800, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gainVal, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.bgmGain);
+    src.start(t);
+    src.stop(t + 0.47);
   }
 
   _bgmBass(freq, t, dur, gainVal) {
@@ -330,18 +412,13 @@ class SoundEngine {
     const osc = ctx.createOscillator();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(freq, t);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(750, t);
-    lp.frequency.exponentialRampToValueAtTime(220, t + dur);
     const g = ctx.createGain();
     g.gain.setValueAtTime(gainVal, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    osc.connect(lp);
-    lp.connect(g);
-    g.connect(this.bgmGain);
+    osc.connect(g);
+    g.connect(this.bgmBassBus);
     osc.start(t);
-    osc.stop(t + dur + 0.02);
+    osc.stop(t + dur + 0.015);
   }
 
   _bgmGuitar(freq, t, dur, gainVal) {
@@ -349,70 +426,58 @@ class SoundEngine {
     const osc = ctx.createOscillator();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(freq, t);
-    const shaper = ctx.createWaveShaper();
-    shaper.curve = this.distCurve;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(1150, t);
-    bp.Q.setValueAtTime(1.1, t);
     const g = ctx.createGain();
     g.gain.setValueAtTime(gainVal, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    osc.connect(shaper);
-    shaper.connect(bp);
-    bp.connect(g);
-    g.connect(this.bgmGain);
+    osc.connect(g);
+    g.connect(this.bgmGuitarBus);
     osc.start(t);
-    osc.stop(t + dur + 0.02);
+    osc.stop(t + dur + 0.015);
   }
 
   _bgmLead(freq, t, dur, gainVal) {
     const ctx = this.ctx;
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    osc1.type = 'sawtooth';
-    osc2.type = 'square';
-    osc1.frequency.setValueAtTime(freq, t);
-    osc2.frequency.setValueAtTime(freq * 1.006, t);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(2600, t);
-    lp.frequency.exponentialRampToValueAtTime(900, t + dur);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(gainVal, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    osc1.connect(lp);
-    osc2.connect(lp);
-    lp.connect(g);
-    g.connect(this.bgmGain);
-    osc1.start(t);
-    osc2.start(t);
-    osc1.stop(t + dur + 0.02);
-    osc2.stop(t + dur + 0.02);
-  }
-
-  _bgmSynthNote(freq, t, dur, type, gainVal, cutoff) {
-    const ctx = this.ctx;
     const osc = ctx.createOscillator();
-    osc.type = type;
+    osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, t);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(cutoff, t);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(gainVal, t + 0.15);
+    g.gain.linearRampToValueAtTime(gainVal, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    osc.connect(lp);
-    lp.connect(g);
+    osc.connect(g);
+    g.connect(this.bgmGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.015);
+  }
+
+  _bgmPad(freq, t, dur, gainVal) {
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(gainVal, t + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(g);
     g.connect(this.bgmGain);
     osc.start(t);
     osc.stop(t + dur + 0.02);
   }
 
-  // ==================== LOW-LEVEL SFX HELPERS ====================
+  // ==================== LOW-LEVEL SFX HELPERS (VOICE-CAPPED) ====================
+  _trackVoice(durationSec) {
+    if (this.activeSfxVoices >= this.maxSfxVoices) return false;
+    this.activeSfxVoices += 1;
+    setTimeout(() => {
+      if (this.activeSfxVoices > 0) this.activeSfxVoices -= 1;
+    }, Math.ceil(durationSec * 1000) + 30);
+    return true;
+  }
+
   _playNoiseBurst({ delay = 0, duration = 0.15, filterType = 'lowpass', filterFreq = 1000, filterEndFreq = null, q = 1, gain = 0.12, distort = false }) {
     if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    if (!this._trackVoice(delay + duration)) return;
     const now = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
@@ -429,23 +494,16 @@ class SoundEngine {
     g.gain.setValueAtTime(gain, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
-    if (distort && this.distCurve) {
-      const shaper = this.ctx.createWaveShaper();
-      shaper.curve = this.distCurve;
-      src.connect(filter);
-      filter.connect(shaper);
-      shaper.connect(g);
-    } else {
-      src.connect(filter);
-      filter.connect(g);
-    }
-    g.connect(this.sfxGain || this.ctx.destination);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(distort && this.sfxDistBus ? this.sfxDistBus : (this.sfxGain || this.ctx.destination));
     src.start(now);
     src.stop(now + duration + 0.01);
   }
 
   playTone({ delay = 0, freq = 440, endFreq = 220, duration = 0.1, type = 'square', gain = 0.08 }) {
     if (this.muted || !this.ctx) return;
+    if (!this._trackVoice(delay + duration)) return;
     const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -465,76 +523,63 @@ class SoundEngine {
   // ==================== REALISTIC GUNSHOTS & WEAPONS ====================
   playShoot(weaponId) {
     if (this.muted || !this.ctx) return;
+    const nowMs = performance.now();
+    // Rate-limit ultra-fast weapons so audio thread never saturates
+    if ((weaponId === 'gatling' || weaponId === 'machinegun') && nowMs - this.lastShotAt < 48) {
+      return;
+    }
+    this.lastShotAt = nowMs;
     const pitchJitter = 0.94 + Math.random() * 0.12;
 
     if (weaponId === 'pistol') {
-      // Crisp 9mm pistol crack + sub punch + slide click
-      this._playNoiseBurst({ duration: 0.065, filterType: 'bandpass', filterFreq: 1900 * pitchJitter, filterEndFreq: 650, q: 0.9, gain: 0.14, distort: true });
-      this.playTone({ freq: 290 * pitchJitter, endFreq: 72, duration: 0.06, type: 'triangle', gain: 0.11 });
-      this._playNoiseBurst({ delay: 0.015, duration: 0.025, filterType: 'highpass', filterFreq: 3600, gain: 0.05 });
+      this._playNoiseBurst({ duration: 0.06, filterType: 'bandpass', filterFreq: 1850 * pitchJitter, filterEndFreq: 620, q: 0.9, gain: 0.14, distort: true });
+      this.playTone({ freq: 280 * pitchJitter, endFreq: 70, duration: 0.055, type: 'triangle', gain: 0.1 });
     } else if (weaponId === 'machinegun') {
-      // Punchy assault rifle bark
-      this._playNoiseBurst({ duration: 0.06, filterType: 'bandpass', filterFreq: 1650 * pitchJitter, filterEndFreq: 520, q: 0.85, gain: 0.11, distort: true });
-      this.playTone({ freq: 230 * pitchJitter, endFreq: 58, duration: 0.055, type: 'sawtooth', gain: 0.075 });
-      this._playNoiseBurst({ delay: 0.01, duration: 0.02, filterType: 'highpass', filterFreq: 4200, gain: 0.04 });
+      this._playNoiseBurst({ duration: 0.055, filterType: 'bandpass', filterFreq: 1650 * pitchJitter, filterEndFreq: 520, q: 0.85, gain: 0.11, distort: true });
+      this.playTone({ freq: 225 * pitchJitter, endFreq: 58, duration: 0.05, type: 'sawtooth', gain: 0.07 });
     } else if (weaponId === 'gatling') {
-      // Ferocious high-RPM rotary cannon bark
-      this._playNoiseBurst({ duration: 0.055, filterType: 'bandpass', filterFreq: 2100 * pitchJitter, filterEndFreq: 680, q: 0.7, gain: 0.1, distort: true });
-      this.playTone({ freq: 195 * pitchJitter, endFreq: 52, duration: 0.048, type: 'sawtooth', gain: 0.08 });
+      this._playNoiseBurst({ duration: 0.048, filterType: 'bandpass', filterFreq: 2050 * pitchJitter, filterEndFreq: 680, q: 0.7, gain: 0.1, distort: true });
+      this.playTone({ freq: 190 * pitchJitter, endFreq: 52, duration: 0.044, type: 'sawtooth', gain: 0.07 });
     } else if (weaponId === 'shotgun' || weaponId === 'double_shotgun') {
-      // Heavy 12-gauge boom + pump action clack
       const fireShot = (d) => {
-        this._playNoiseBurst({ delay: d, duration: 0.22, filterType: 'lowpass', filterFreq: 2800 * pitchJitter, filterEndFreq: 380, gain: 0.24, distort: true });
-        this._playNoiseBurst({ delay: d, duration: 0.09, filterType: 'bandpass', filterFreq: 1400, q: 0.8, gain: 0.16 });
-        this.playTone({ delay: d, freq: 155 * pitchJitter, endFreq: 36, duration: 0.16, type: 'triangle', gain: 0.2 });
+        this._playNoiseBurst({ delay: d, duration: 0.2, filterType: 'lowpass', filterFreq: 2600 * pitchJitter, filterEndFreq: 380, gain: 0.22, distort: true });
+        this.playTone({ delay: d, freq: 155 * pitchJitter, endFreq: 36, duration: 0.15, type: 'triangle', gain: 0.19 });
       };
       fireShot(0);
-      if (weaponId === 'double_shotgun') {
-        fireShot(0.055);
-      }
-      // Mechanical shell/pump clack
-      this._playNoiseBurst({ delay: weaponId === 'double_shotgun' ? 0.2 : 0.15, duration: 0.035, filterType: 'bandpass', filterFreq: 3200, q: 2.5, gain: 0.06 });
+      if (weaponId === 'double_shotgun') fireShot(0.055);
+      this._playNoiseBurst({ delay: weaponId === 'double_shotgun' ? 0.2 : 0.15, duration: 0.032, filterType: 'bandpass', filterFreq: 3200, q: 2.2, gain: 0.055 });
     } else if (weaponId === 'plasma') {
-      // Classic Doom 2 energetic plasma pulse + electric sizzle
-      this.playTone({ freq: 1150 * pitchJitter, endFreq: 240, duration: 0.095, type: 'sawtooth', gain: 0.085 });
-      this.playTone({ freq: 580 * pitchJitter, endFreq: 140, duration: 0.095, type: 'sine', gain: 0.09 });
-      this._playNoiseBurst({ duration: 0.05, filterType: 'highpass', filterFreq: 2800, gain: 0.05 });
+      this.playTone({ freq: 1100 * pitchJitter, endFreq: 240, duration: 0.09, type: 'sawtooth', gain: 0.085 });
+      this.playTone({ freq: 560 * pitchJitter, endFreq: 140, duration: 0.09, type: 'sine', gain: 0.085 });
     } else if (weaponId === 'rocket') {
-      // RPG ignition thump + pressurized rocket whoosh
-      this.playTone({ freq: 145, endFreq: 42, duration: 0.18, type: 'triangle', gain: 0.18 });
-      this._playNoiseBurst({ duration: 0.26, filterType: 'bandpass', filterFreq: 480, filterEndFreq: 1150, q: 1.2, gain: 0.18, distort: true });
+      this.playTone({ freq: 145, endFreq: 42, duration: 0.18, type: 'triangle', gain: 0.17 });
+      this._playNoiseBurst({ duration: 0.24, filterType: 'bandpass', filterFreq: 480, filterEndFreq: 1100, q: 1.1, gain: 0.17, distort: true });
     } else if (weaponId === 'railgun') {
-      // Supersonic electromagnetic rail snap + metallic ring
-      this._playNoiseBurst({ duration: 0.12, filterType: 'highpass', filterFreq: 1600, gain: 0.18, distort: true });
-      this.playTone({ freq: 1850, endFreq: 160, duration: 0.2, type: 'sawtooth', gain: 0.13 });
-      this.playTone({ freq: 340, endFreq: 75, duration: 0.22, type: 'triangle', gain: 0.14 });
+      this._playNoiseBurst({ duration: 0.11, filterType: 'highpass', filterFreq: 1600, gain: 0.17, distort: true });
+      this.playTone({ freq: 1800, endFreq: 160, duration: 0.19, type: 'sawtooth', gain: 0.12 });
+      this.playTone({ freq: 330, endFreq: 75, duration: 0.2, type: 'triangle', gain: 0.13 });
     } else if (weaponId === 'flamethrower') {
-      const now = performance.now();
-      if (now - this.lastFlameAt > 95) {
-        this.lastFlameAt = now;
-        this._playNoiseBurst({ duration: 0.14, filterType: 'bandpass', filterFreq: 420 * pitchJitter, filterEndFreq: 860, q: 0.9, gain: 0.1 });
-        this._playNoiseBurst({ duration: 0.08, filterType: 'highpass', filterFreq: 2200, gain: 0.035 });
+      if (nowMs - this.lastFlameAt > 105) {
+        this.lastFlameAt = nowMs;
+        this._playNoiseBurst({ duration: 0.13, filterType: 'bandpass', filterFreq: 440 * pitchJitter, filterEndFreq: 860, q: 0.9, gain: 0.095 });
       }
     }
   }
 
   playCannon() {
     if (this.muted || !this.ctx) return;
-    // Tank main gun boom + breech clank
-    this._playNoiseBurst({ duration: 0.36, filterType: 'lowpass', filterFreq: 1800, filterEndFreq: 220, gain: 0.28, distort: true });
-    this.playTone({ freq: 120, endFreq: 28, duration: 0.28, type: 'triangle', gain: 0.24 });
-    this._playNoiseBurst({ delay: 0.18, duration: 0.05, filterType: 'bandpass', filterFreq: 2400, q: 3, gain: 0.07 });
+    this._playNoiseBurst({ duration: 0.34, filterType: 'lowpass', filterFreq: 1700, filterEndFreq: 220, gain: 0.26, distort: true });
+    this.playTone({ freq: 120, endFreq: 28, duration: 0.26, type: 'triangle', gain: 0.22 });
   }
 
   playExplosion(isNuke = false) {
     if (this.muted || !this.ctx) return;
     if (isNuke) {
-      this._playNoiseBurst({ duration: 1.35, filterType: 'lowpass', filterFreq: 1400, filterEndFreq: 140, gain: 0.36, distort: true });
-      this.playTone({ freq: 95, endFreq: 22, duration: 1.25, type: 'sawtooth', gain: 0.26 });
-      this.playTone({ delay: 0.25, freq: 620, endFreq: 280, duration: 0.65, type: 'sine', gain: 0.08 });
+      this._playNoiseBurst({ duration: 1.25, filterType: 'lowpass', filterFreq: 1300, filterEndFreq: 140, gain: 0.34, distort: true });
+      this.playTone({ freq: 95, endFreq: 22, duration: 1.15, type: 'sawtooth', gain: 0.24 });
     } else {
-      this._playNoiseBurst({ duration: 0.45, filterType: 'lowpass', filterFreq: 2200, filterEndFreq: 200, gain: 0.26, distort: true });
-      this.playTone({ freq: 150, endFreq: 30, duration: 0.38, type: 'triangle', gain: 0.22 });
+      this._playNoiseBurst({ duration: 0.4, filterType: 'lowpass', filterFreq: 2000, filterEndFreq: 200, gain: 0.24, distort: true });
+      this.playTone({ freq: 150, endFreq: 30, duration: 0.35, type: 'triangle', gain: 0.2 });
     }
   }
 
@@ -542,8 +587,9 @@ class SoundEngine {
   playZombieGrowl(kind = 'normal') {
     if (this.muted || !this.ctx) return;
     const nowMs = performance.now();
-    const minInterval = kind === 'boss' ? 900 : 1700;
+    const minInterval = kind === 'boss' ? 1200 : 2400;
     if (nowMs - this.lastGrowlAt < minInterval) return;
+    if (!this._trackVoice(0.65)) return;
     this.lastGrowlAt = nowMs;
 
     const ctx = this.ctx;
@@ -552,33 +598,25 @@ class SoundEngine {
     const isBrute = kind === 'brute';
     const isRunner = kind === 'runner';
 
-    const dur = isBoss ? 0.85 : isBrute ? 0.55 : 0.42;
-    const baseFreq = isBoss ? 54 : isBrute ? 74 : isRunner ? 128 : 92 + (Math.random() * 18 - 9);
-    const formantFreq = isBoss ? 290 : isBrute ? 370 : isRunner ? 640 : 460;
+    const dur = isBoss ? 0.78 : isBrute ? 0.5 : 0.38;
+    const baseFreq = isBoss ? 56 : isBrute ? 74 : isRunner ? 128 : 92 + (Math.random() * 16 - 8);
+    const formantFreq = isBoss ? 300 : isBrute ? 370 : isRunner ? 620 : 450;
 
     const osc = ctx.createOscillator();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(baseFreq, t);
-    osc.frequency.linearRampToValueAtTime(baseFreq * 1.18, t + dur * 0.28);
+    osc.frequency.linearRampToValueAtTime(baseFreq * 1.16, t + dur * 0.28);
     osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.68, t + dur);
-
-    // Subtle guttural vibrato
-    const lfo = ctx.createOscillator();
-    const lfoGain = ctx.createGain();
-    lfo.frequency.setValueAtTime(isRunner ? 28 : 19, t);
-    lfoGain.gain.setValueAtTime(isBoss ? 8 : 12, t);
-    lfo.connect(lfoGain);
-    lfoGain.connect(osc.frequency);
 
     const formant = ctx.createBiquadFilter();
     formant.type = 'bandpass';
     formant.frequency.setValueAtTime(formantFreq, t);
-    formant.Q.setValueAtTime(4.2, t);
+    formant.Q.setValueAtTime(3.8, t);
 
     const g = ctx.createGain();
-    const peak = isBoss ? 0.22 : isBrute ? 0.14 : 0.095;
+    const peak = isBoss ? 0.2 : isBrute ? 0.13 : 0.085;
     g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(peak, t + 0.06);
+    g.gain.linearRampToValueAtTime(peak, t + 0.055);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
 
     osc.connect(formant);
@@ -586,70 +624,57 @@ class SoundEngine {
     g.connect(this.sfxGain || ctx.destination);
 
     osc.start(t);
-    lfo.start(t);
     osc.stop(t + dur + 0.02);
-    lfo.stop(t + dur + 0.02);
-
-    // Breathy rasp layer
-    this._playNoiseBurst({ duration: dur * 0.85, filterType: 'bandpass', filterFreq: formantFreq * 1.4, q: 2.2, gain: peak * 0.45 });
   }
 
   playBulletImpact() {
     if (this.muted || !this.ctx) return;
     const nowMs = performance.now();
-    if (nowMs - this.lastImpactAt < 55) return;
+    if (nowMs - this.lastImpactAt < 95) return;
     this.lastImpactAt = nowMs;
-    this._playNoiseBurst({ duration: 0.035, filterType: 'lowpass', filterFreq: 950, gain: 0.05 });
-    this.playTone({ freq: 140, endFreq: 60, duration: 0.035, type: 'sine', gain: 0.045 });
+    this.playTone({ freq: 135, endFreq: 58, duration: 0.035, type: 'sine', gain: 0.045 });
   }
 
   playKill(kind = 'normal') {
     if (this.muted || !this.ctx) return;
     const nowMs = performance.now();
-    if (nowMs - this.lastKillAt < 45) return;
+    if (nowMs - this.lastKillAt < 85) return;
     this.lastKillAt = nowMs;
-    const freq = kind === 'brute' ? 160 : kind === 'runner' ? 290 : 220;
-    this._playNoiseBurst({ duration: 0.075, filterType: 'bandpass', filterFreq: 750, q: 1.5, gain: 0.065 });
-    this.playTone({ freq, endFreq: 68, duration: 0.07, type: 'triangle', gain: 0.055 });
+    const freq = kind === 'brute' ? 160 : kind === 'runner' ? 280 : 210;
+    this.playTone({ freq, endFreq: 68, duration: 0.065, type: 'triangle', gain: 0.055 });
   }
 
   // ==================== VEHICLE, HELI, PICKUP, UI & BOSS SFX ====================
   playHelicopter(isArrival = true) {
     if (this.muted || !this.ctx) return;
-    // Rhythmic Chinook dual-rotor chop (6 pulses)
-    const count = 6;
-    for (let i = 0; i < count; i++) {
-      const delay = i * 0.085;
-      const env = isArrival ? 0.06 + i * 0.015 : 0.14 - i * 0.016;
+    for (let i = 0; i < 5; i++) {
+      const delay = i * 0.095;
+      const env = isArrival ? 0.06 + i * 0.015 : 0.13 - i * 0.018;
       this._playNoiseBurst({ delay, duration: 0.065, filterType: 'lowpass', filterFreq: 420, gain: Math.max(0.03, env) });
-      this.playTone({ delay, freq: 88, endFreq: 52, duration: 0.055, type: 'sine', gain: Math.max(0.02, env * 0.6) });
     }
   }
 
   playPickup(kind) {
     if (this.muted || !this.ctx) return;
     if (kind === 'vehicle') {
-      // Engine ignition rev
-      this.playTone({ freq: 140, endFreq: 340, duration: 0.16, type: 'sawtooth', gain: 0.09 });
-      this.playTone({ delay: 0.09, freq: 440, endFreq: 660, duration: 0.12, type: 'triangle', gain: 0.09 });
+      this.playTone({ freq: 140, endFreq: 340, duration: 0.15, type: 'sawtooth', gain: 0.09 });
+      this.playTone({ delay: 0.08, freq: 440, endFreq: 660, duration: 0.11, type: 'triangle', gain: 0.09 });
     } else if (kind === 'weapon') {
-      // Crisp metallic gun cock/reload clack + chime
-      this._playNoiseBurst({ duration: 0.035, filterType: 'bandpass', filterFreq: 3200, q: 3, gain: 0.08 });
-      this.playTone({ delay: 0.04, freq: 540, endFreq: 860, duration: 0.11, type: 'triangle', gain: 0.09 });
+      this._playNoiseBurst({ duration: 0.035, filterType: 'bandpass', filterFreq: 3200, q: 2.5, gain: 0.075 });
+      this.playTone({ delay: 0.04, freq: 540, endFreq: 860, duration: 0.1, type: 'triangle', gain: 0.085 });
     } else {
-      this.playTone({ freq: 520, endFreq: 920, duration: 0.13, type: 'sine', gain: 0.095 });
+      this.playTone({ freq: 520, endFreq: 920, duration: 0.12, type: 'sine', gain: 0.09 });
     }
   }
 
   playHit() {
     if (this.muted || !this.ctx) return;
-    this._playNoiseBurst({ duration: 0.12, filterType: 'lowpass', filterFreq: 900, gain: 0.16, distort: true });
-    this.playTone({ freq: 165, endFreq: 48, duration: 0.15, type: 'sawtooth', gain: 0.14 });
+    this._playNoiseBurst({ duration: 0.11, filterType: 'lowpass', filterFreq: 900, gain: 0.15, distort: true });
+    this.playTone({ freq: 165, endFreq: 48, duration: 0.14, type: 'sawtooth', gain: 0.13 });
   }
 
   playGameOver() {
     if (this.muted || !this.ctx) return;
-    // Heavy Doom-like descending power-down sting
     this.playTone({ delay: 0, freq: 220, endFreq: 196, duration: 0.25, type: 'sawtooth', gain: 0.14 });
     this.playTone({ delay: 0.22, freq: 185, endFreq: 155, duration: 0.28, type: 'sawtooth', gain: 0.14 });
     this.playTone({ delay: 0.46, freq: 146, endFreq: 65, duration: 0.65, type: 'sawtooth', gain: 0.16 });
@@ -662,7 +687,6 @@ class SoundEngine {
       this.playTone({ delay: base, freq: 520, endFreq: 880, duration: 0.22, type: 'sawtooth', gain: 0.14 });
       this.playTone({ delay: base + 0.22, freq: 880, endFreq: 420, duration: 0.22, type: 'sawtooth', gain: 0.12 });
     }
-    // Deep boss roar right after siren starts
     setTimeout(() => this.playZombieGrowl('boss'), 350);
   }
 
@@ -676,7 +700,6 @@ class SoundEngine {
 
   playUiClick() {
     if (this.muted || !this.ctx) return;
-    this._playNoiseBurst({ duration: 0.02, filterType: 'highpass', filterFreq: 2600, gain: 0.05 });
     this.playTone({ freq: 640, endFreq: 420, duration: 0.04, type: 'triangle', gain: 0.05 });
   }
 }
