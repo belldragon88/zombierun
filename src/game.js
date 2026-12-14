@@ -919,7 +919,7 @@ function spawnZombie() {
   const p = state.player;
   // 좀비 출현수 고정 (레벨과 무관하게 일정한 출현 유지, 맵 최대 1,000마리 상한)
   const MAX_MAP_ZOMBIES = 1000;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, 160);
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, 220);
   if (state.zombies.length >= maxZombies) return;
 
   // 시야 안개 경계 바로 바깥에서 스폰 -> 모바일에서도 좀비가 늦지 않고 즉시 시야로 걸어나옴
@@ -927,7 +927,7 @@ function spawnZombie() {
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
-  const batchCount = 2;
+  const batchCount = 3;
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
@@ -2331,7 +2331,7 @@ function update(dt) {
     if (state.zombieSpawnTimer <= 0) {
       spawnZombie();
       // 고정된 좀비 출현 템포
-      state.zombieSpawnTimer = 0.45;
+      state.zombieSpawnTimer = 0.35;
     }
   }
 
