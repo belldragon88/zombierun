@@ -1096,16 +1096,42 @@ function spawnBoss() {
   addFloatingText(p.x, p.y - 36, `${bossDef.icon} ${bossDef.title}!`, '#ef4444');
 }
 
+function findNearestWalkableSpot(wx, wy, radius = 22, preferAngle = 0) {
+  const cx0 = clamp(wx, WORLD_MIN + radius + 4, WORLD_MAX - radius - 4);
+  const cy0 = clamp(wy, WORLD_MIN + radius + 4, WORLD_MAX - radius - 4);
+  if (isPointWalkable(cx0, cy0, radius)) return { x: cx0, y: cy0 };
+
+  for (let dist = 24; dist <= 336; dist += 24) {
+    for (let step = 0; step < 16; step++) {
+      const sign = step % 2 === 0 ? 1 : -1;
+      const offset = Math.ceil(step / 2) * (Math.PI / 8) * sign;
+      const ang = preferAngle + offset;
+      const cx = clamp(cx0 + Math.cos(ang) * dist, WORLD_MIN + radius + 4, WORLD_MAX - radius - 4);
+      const cy = clamp(cy0 + Math.sin(ang) * dist, WORLD_MIN + radius + 4, WORLD_MAX - radius - 4);
+      if (isPointWalkable(cx, cy, radius)) {
+        return { x: cx, y: cy };
+      }
+    }
+  }
+  return { x: cx0, y: cy0 };
+}
+
 function dropBossLoot(bx, by) {
+  const p = state.player;
   for (let k = 0; k < 4; k++) {
     const itemDef = pickWeightedItem();
     const ang = (Math.PI * 2 * k) / 4 + randRange(-0.3, 0.3);
     const r = randRange(24, 52);
     const ix = clamp(bx + Math.cos(ang) * r, WORLD_MIN + 26, WORLD_MAX - 26);
     const iy = clamp(by + Math.sin(ang) * r, WORLD_MIN + 26, WORLD_MAX - 26);
+    const preferAng = Math.atan2(p.y - iy, p.x - ix);
+    const dest = findNearestWalkableSpot(ix, iy, 22, preferAng);
+    const needsSlide = Math.hypot(dest.x - ix, dest.y - iy) > 2;
     state.pickups.push({
       x: ix,
       y: iy,
+      slideTargetX: needsSlide ? dest.x : undefined,
+      slideTargetY: needsSlide ? dest.y : undefined,
       radius: 20,
       kind: itemDef.kind,
       sub: itemDef.sub,
@@ -2192,7 +2218,22 @@ function update(dt) {
   for (let i = state.pickups.length - 1; i >= 0; i--) {
     const it = state.pickups[i];
     it.bobPhase += dt * 3.5;
-    it.ttl -= dt;
+    if (it.slideTargetX !== undefined && it.slideTargetY !== undefined) {
+      const sdx = it.slideTargetX - it.x;
+      const sdy = it.slideTargetY - it.y;
+      if (Math.hypot(sdx, sdy) <= 2) {
+        it.x = it.slideTargetX;
+        it.y = it.slideTargetY;
+        it.slideTargetX = undefined;
+        it.slideTargetY = undefined;
+      } else {
+        const ease = Math.min(1, dt * 6.5);
+        it.x += sdx * ease;
+        it.y += sdy * ease;
+      }
+    } else {
+      it.ttl -= dt;
+    }
     const d = Math.hypot(it.x - p.x, it.y - p.y);
     if (d <= p.radius + it.radius + 6) {
       collectPickup(it);
@@ -2338,9 +2379,19 @@ function update(dt) {
       }
     }
 
-    const dx = targetX - z.x;
-    const dy = targetY - z.y;
-    const dist = targetDist || 1;
+    let navX = targetX;
+    let navY = targetY;
+    if (!z.isBoss) {
+      const bridgeWp = getRiverBridgeWaypoint(z.x, z.y, targetX, targetY);
+      if (bridgeWp) {
+        navX = bridgeWp.x;
+        navY = bridgeWp.y;
+      }
+    }
+
+    const dx = navX - z.x;
+    const dy = navY - z.y;
+    const dist = Math.hypot(dx, dy) || 1;
     let dirX = dx / dist;
     let dirY = dy / dist;
 
@@ -2360,6 +2411,32 @@ function update(dt) {
       const nMag = Math.hypot(dirX, dirY) || 1;
       dirX /= nMag;
       dirY /= nMag;
+    }
+
+    // 일반 좀비 건물/강 우회 조향 (선제 탐지 + 방향 유지로 벽에 걸려 버둥거림 방지)
+    if (!z.isBoss) {
+      z.detourTimer = Math.max(0, (z.detourTimer || 0) - dt);
+      z.probeTimer = (z.probeTimer ?? randRange(0, 0.16)) - dt;
+      const goalAngle = Math.atan2(dirY, dirX);
+      if (z.probeTimer <= 0) {
+        z.probeTimer = 0.16;
+        const probeR = z.radius * 0.85;
+        const directClear =
+          isPointWalkable(z.x + dirX * 30, z.y + dirY * 30, probeR) &&
+          isPointWalkable(z.x + dirX * 52, z.y + dirY * 52, probeR);
+        if (directClear) {
+          z.detourTimer = 0;
+        } else if (z.detourTimer <= 0.1) {
+          const det = findDetourAngle(z.x, z.y, goalAngle, probeR, z.slideSign);
+          z.detourAngle = det.angle;
+          z.slideSign = det.sideSign;
+          z.detourTimer = 0.65;
+        }
+      }
+      if (z.detourTimer > 0 && z.detourAngle !== undefined) {
+        dirX = Math.cos(z.detourAngle);
+        dirY = Math.sin(z.detourAngle);
+      }
     }
 
     const prevX = z.x;
@@ -2438,14 +2515,16 @@ function update(dt) {
         }
       }
     } else {
-      // 일반 좀비: 건물/강 충돌 시 우회 슬라이드
+      // 일반 좀비: 건물/강 충돌 시 즉시 우회 방향 재탐색
       if (resolveWorldCollision(z, z.radius)) {
         const movedDist = Math.hypot(z.x - prevX, z.y - prevY);
-        if (movedDist < z.speed * dt * 0.35) {
-          const sDirX = -dirY * z.slideSign;
-          const sDirY = dirX * z.slideSign;
-          z.x += sDirX * z.speed * 0.85 * dt;
-          z.y += sDirY * z.speed * 0.85 * dt;
+        if (movedDist < z.speed * dt * 0.45) {
+          const det = findDetourAngle(z.x, z.y, Math.atan2(dirY, dirX), z.radius * 0.85, z.slideSign);
+          z.detourAngle = det.angle;
+          z.slideSign = det.sideSign;
+          z.detourTimer = 0.7;
+          z.x += Math.cos(det.angle) * z.speed * 0.65 * dt;
+          z.y += Math.sin(det.angle) * z.speed * 0.65 * dt;
           resolveWorldCollision(z, z.radius);
         }
       }

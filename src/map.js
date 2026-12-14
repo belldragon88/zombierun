@@ -418,6 +418,51 @@ function isPointWalkable(wx, wy, radius = 20) {
   return true;
 }
 
+function getRiverBridgeWaypoint(zx, zy, tx, ty) {
+  if (currentMapTheme !== 'city') return null;
+  if (isXOnVerticalRoad(zx)) return null;
+  const zSide = zy - getRiverCenterY(zx);
+  const tSide = ty - getRiverCenterY(tx);
+  if (zSide * tSide >= 0) return null;
+
+  const periodPx = ROAD_PERIOD * TILE_SIZE;
+  const kBase = Math.floor(zx / periodPx);
+  let best = null;
+  let bestCost = Infinity;
+
+  for (let dk = 0; dk <= 1; dk++) {
+    const bx = (kBase + dk) * periodPx + TILE_SIZE * 0.5;
+    if (bx < WORLD_MIN + 32 || bx > WORLD_MAX - 32) continue;
+    const by = getRiverCenterY(bx);
+    const cost = Math.hypot(bx - zx, by - zy) + Math.hypot(tx - bx, ty - by);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = { x: bx, y: by };
+    }
+  }
+  return best;
+}
+
+const DETOUR_OFFSETS = [0, 0.52, -0.52, 0.98, -0.98, 1.45, -1.45, 1.95, -1.95, 2.45, -2.45];
+
+function findDetourAngle(wx, wy, goalAngle, radius, slideSign = 1) {
+  const s = slideSign >= 0 ? 1 : -1;
+  for (let i = 0; i < DETOUR_OFFSETS.length; i++) {
+    const offset = DETOUR_OFFSETS[i] * s;
+    const ang = goalAngle + offset;
+    const cos = Math.cos(ang);
+    const sin = Math.sin(ang);
+    if (isPointWalkable(wx + cos * 30, wy + sin * 30, radius) &&
+        isPointWalkable(wx + cos * 54, wy + sin * 54, radius)) {
+      return {
+        angle: ang,
+        sideSign: offset === 0 ? s : (offset > 0 ? 1 : -1),
+      };
+    }
+  }
+  return { angle: goalAngle + s * 1.57, sideSign: s };
+}
+
 function isPointBlockedByBuilding(wx, wy) {
   if (wx <= WORLD_MIN || wx >= WORLD_MAX || wy <= WORLD_MIN || wy >= WORLD_MAX) {
     return true;
