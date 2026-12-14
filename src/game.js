@@ -252,6 +252,7 @@ function createInitialState() {
       defaultWeapon: WEAPONS[(CHARACTER_TRAITS[selectedCharacter] || CHARACTER_TRAITS.male).defaultWeapon],
       hp: PLAYER_MAX_HP,
       maxHp: PLAYER_MAX_HP,
+      hasArmor: false,
       moveAngle: 0,
       aimAngle: 0,
       isMoving: false,
@@ -800,6 +801,7 @@ const PICKUP_POOL = [
   { kind: 'special', sub: 'bomb', weight: 14, icon: '💣', label: '폭탄', color: '#f87171' },
   { kind: 'special', sub: 'nuke', weight: 6, icon: '☢️', label: '핵폭탄', color: '#fde047' },
   { kind: 'special', sub: 'cooldown', weight: 20, icon: '❄️', label: '난이도 다운', color: '#67e8f9' },
+  { kind: 'armor', sub: 'armor', weight: 14, icon: '🦺', label: '방탄 갑옷', color: '#60a5fa' },
   { kind: 'repair', sub: 'repair', weight: 12, icon: '🔧', label: '수리 키트', color: '#4ade80' },
 ];
 
@@ -1839,6 +1841,17 @@ function collectPickup(item) {
       state.score += 150;
       addFloatingText(p.x, p.y - 26, '🤝 SQUAD FULL +150!', '#4ade80');
     }
+  } else if (item.kind === 'armor') {
+    sound.playPickup('vehicle');
+    if (!p.hasArmor) {
+      p.hasArmor = true;
+      showToast('🦺 방탄 갑옷 착용! (1회 피격 방어)', 2.4);
+      addFloatingText(p.x, p.y - 26, '🦺 +ARMOR!', '#60a5fa');
+    } else {
+      state.score += 100;
+      showToast('🦺 이미 갑옷을 착용 중입니다! (+100 보너스)', 1.8);
+      addFloatingText(p.x, p.y - 26, '🦺 ARMOR FULL +100', '#60a5fa');
+    }
   } else if (item.kind === 'repair') {
     sound.playPickup('heal');
     if (p.vehicle) {
@@ -2006,8 +2019,8 @@ function update(dt) {
       p.vehicleHp = 0;
       p.vehicleTimer = 0;
       p.radius = PLAYER_RADIUS;
-      p.invulnTimer = 0.9;
-      showToast(`⏱️ ${vName} 탑승 시간이 만료되었습니다! (1방 즉사 주의)`, 2.2);
+      p.invulnTimer = 3.0;
+      showToast(`⏱️ ${vName} 탑승 시간이 만료되었습니다! (3초 무적 · 1방 즉사 주의)`, 2.2);
     }
   }
 
@@ -2749,17 +2762,41 @@ function update(dt) {
         p.vehicleHp -= z.damage * 0.45;
         addShake(4, 0.08);
         if (p.vehicleHp <= 0) {
-          showToast(`💥 ${v.name} 파괴! 도보로 전환됩니다 (1방 즉사 주의!)`, 2.2);
+          showToast(`💥 ${v.name} 파괴! 도보로 전환됩니다 (3초 무적 · 1방 즉사 주의!)`, 2.2);
           p.vehicle = null;
           p.vehicleHp = 0;
           p.radius = PLAYER_RADIUS;
-          p.invulnTimer = 0.9;
+          p.invulnTimer = 3.0;
         }
       } else if (p.invulnTimer <= 0) {
-        if (state.allies.length > 0) {
+        if (p.hasArmor) {
+          // 방탄 갑옷이 1회 피격을 대신 방어!
+          p.hasArmor = false;
+          p.invulnTimer = 3.0;
+          sound.playHit();
+          addShake(9, 0.22);
+          state.flashColor = '#60a5fa';
+          state.flashAlpha = 0.35;
+          for (let k = 0; k < 12; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = randRange(50, 190);
+            state.particles.push({
+              x: p.x,
+              y: p.y,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              radius: randRange(2.5, 5),
+              color: k % 2 === 0 ? '#60a5fa' : '#e2e8f0',
+              life: randRange(0.25, 0.45),
+              maxLife: 0.45,
+            });
+          }
+          addFloatingText(p.x, p.y - 28, '🦺 갑옷 파괴!', '#60a5fa');
+          showToast('🦺 방탄 갑옷이 파괴되었습니다! (3초 무적 · 1방 즉사 주의)', 2.4);
+        } else if (state.allies.length > 0) {
           // 동료가 목숨을 대신해 먼저 희생!
           const sacrificed = state.allies.pop();
-          p.invulnTimer = 1.1;
+          p.invulnTimer = 3.0;
           sound.playHit();
           addShake(10, 0.25);
           state.flashColor = '#ef4444';
@@ -2976,6 +3013,14 @@ function updateHUD() {
     hudHpText.textContent = 'SAFE';
     hpPill.style.setProperty('--pct', 100);
     hpPill.style.setProperty('--ring-color', '#4ade80');
+  } else if (p.hasArmor && state.allies.length > 0) {
+    hudHpText.textContent = `🦺+${state.allies.length}`;
+    hpPill.style.setProperty('--pct', 100);
+    hpPill.style.setProperty('--ring-color', '#60a5fa');
+  } else if (p.hasArmor) {
+    hudHpText.textContent = 'ARMOR';
+    hpPill.style.setProperty('--pct', 100);
+    hpPill.style.setProperty('--ring-color', '#60a5fa');
   } else if (state.allies.length > 0) {
     hudHpText.textContent = `+${state.allies.length}`;
     hpPill.style.setProperty('--pct', 100);
@@ -4047,6 +4092,21 @@ function drawPlayer(sx, sy) {
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(stride - 3, -9, 6, 4);
     ctx.fillRect(-stride - 3, 5, 6, 4);
+  }
+
+  // 방탄 갑옷 착용 시 보호막 링 & 조끼 표시
+  if (p.hasArmor && !p.vehicle) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(96, 165, 250, 0.75)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius + 5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(-9, -10, 14, 20);
+    ctx.fillStyle = '#93c5fd';
+    ctx.fillRect(-6, -7, 8, 14);
+    ctx.restore();
   }
 
   // Cat animated pixel tail
