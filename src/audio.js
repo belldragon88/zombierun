@@ -48,7 +48,7 @@ class SoundEngine {
     this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.9, ctx.currentTime);
 
     this.bgmGain = ctx.createGain();
-    this.bgmGain.gain.setValueAtTime(0.26, ctx.currentTime);
+    this.bgmGain.gain.setValueAtTime(0.36, ctx.currentTime);
 
     this.sfxGain = ctx.createGain();
     this.sfxGain.gain.setValueAtTime(0.88, ctx.currentTime);
@@ -129,7 +129,7 @@ class SoundEngine {
       return;
     }
 
-    const bpm = this.bgmMode === 'boss' ? 184 : this.bgmMode === 'nuke' ? 114 : 166;
+    const bpm = this.bgmMode === 'boss' ? 212 : this.bgmMode === 'nuke' ? 114 : 192;
     const stepDur = 60 / bpm / 4; // 16th note duration
     const lookAhead = 0.12;
 
@@ -141,7 +141,7 @@ class SoundEngine {
   }
 
   _playBgmStep(step, t, stepDur) {
-    // 128-step (8-bar) Doom 1 E1M1 ("At Doom's Gate") inspired thrash metal variation
+    // 128-step (8-bar) high-octane Doom 1 E1M1 ("At Doom's Gate") thrash metal variation
     const E2 = 82.41, G2 = 98.00, A2 = 110.00, Bb2 = 116.54, B2 = 123.47, C3 = 130.81, D3 = 146.83, Eb3 = 155.56, E3 = 164.81;
     const F3 = 174.61, G3 = 196.00, A3 = 220.00, Bb3 = 233.08, B3 = 246.94, C4 = 261.63, D4 = 293.66, E4 = 329.63;
 
@@ -149,7 +149,6 @@ class SoundEngine {
     const s = step % 16;
 
     if (this.bgmMode === 'nuke') {
-      // Eerie nuclear-peace ambient pulse
       if (s === 0) {
         const padFreq = bar % 2 === 0 ? E2 : G2;
         this._bgmSynthNote(padFreq, t, stepDur * 14, 'triangle', 0.24, 340);
@@ -160,75 +159,106 @@ class SoundEngine {
       return;
     }
 
-    // --- 1. THRASH DRUMS ---
+    // --- 1. AGGRESSIVE THRASH DRUMS ---
     const isBoss = this.bgmMode === 'boss';
-    const kickHit = (s % 2 === 0 && (isBoss || s !== 4 && s !== 12)) || (bar % 4 === 3 && (s === 13 || s === 15));
-    if (kickHit) this._bgmKick(t, isBoss ? 0.5 : 0.42);
+    // Crash cymbal on bar 0, 2, 4, 6
+    if (s === 0 && bar % 2 === 0) {
+      this._bgmCrash(t, 0.2);
+    }
+    // Relentless double-kick thrash pattern
+    const kickHit = s === 0 || s === 1 || s === 4 || s === 6 || s === 8 || s === 10 || s === 12 || s === 14 || (isBoss && s % 2 === 1);
+    if (kickHit) this._bgmKick(t, isBoss ? 0.56 : 0.48);
 
-    if (s === 4 || s === 12 || (bar % 4 === 3 && s === 14)) {
-      this._bgmSnare(t, s === 14 ? 0.2 : 0.34);
+    // Punchy thrash snare on 4 & 12 + fast snare roll on bar 3 & 7
+    if (s === 4 || s === 12 || (bar % 4 === 3 && (s === 13 || s === 14 || s === 15))) {
+      this._bgmSnare(t, s >= 13 ? 0.28 : 0.42);
     }
 
-    if (s % 2 === 0 || isBoss) {
-      this._bgmHat(t, s % 4 === 0 ? 0.11 : 0.065);
+    // Driving 16th/8th hi-hat
+    if (s % 2 === 0 || isBoss || bar >= 4) {
+      this._bgmHat(t, s % 4 === 2 ? 0.14 : 0.085);
     }
 
-    // --- 2. AT DOOM'S GATE RIFF (E2 / A2 PALM-MUTED PEDAL + CHROMATIC HOOK) ---
+    // --- 2. AT DOOM'S GATE RIFF (HEAVY DISTORTED POWER CHORDS + CHUGGING PEDAL) ---
     let riffNote = 0;
     let riffDur = stepDur * 1.15;
     let isAccent = false;
 
     if (bar === 4 || bar === 5) {
-      // B-section: A-minor transpose (A2 pedal -> A3, G3, F3, Eb3, E3)
       const bRiff = {
         0: A2, 1: A2, 2: A3,
         4: A2, 5: A2, 6: G3,
         8: A2, 9: A2, 10: F3,
         12: A2, 13: A2, 14: Eb3,
-        15: bar === 4 ? E3 : 0,
+        15: bar === 4 ? E3 : F3,
       };
       riffNote = bRiff[s] || 0;
       isAccent = s === 2 || s === 6 || s === 10 || s === 14 || s === 15;
-      if (bar === 5 && s === 14) riffDur = stepDur * 2.4;
+      if (bar === 5 && s === 14) riffDur = stepDur * 2.1;
     } else if (bar === 7) {
-      // Turnaround climax: B2 - Bb2 - A2 - G2 - E2
-      const turn = { 0: B2, 2: B2, 4: Bb2, 6: A2, 8: G2, 10: E2, 12: G2, 14: B2 };
+      const turn = { 0: B2, 2: B2, 3: D3, 4: Bb2, 6: A2, 8: G2, 10: E2, 12: G2, 14: B2, 15: D3 };
       riffNote = turn[s] || 0;
       isAccent = true;
-      riffDur = stepDur * 1.65;
+      riffDur = stepDur * 1.35;
     } else {
-      // Classic E1M1 E-minor riff: E2 E2 E3 | E2 E2 D3 | E2 E2 C3 | E2 E2 Bb2 (B2 C3)
       const mainRiff = {
         0: E2, 1: E2, 2: E3,
         4: E2, 5: E2, 6: D3,
         8: E2, 9: E2, 10: C3,
         12: E2, 13: E2, 14: Bb2,
-        15: (bar % 2 === 0) ? B2 : 0,
+        15: (bar % 2 === 0) ? B2 : C3,
       };
       riffNote = mainRiff[s] || 0;
       isAccent = s === 2 || s === 6 || s === 10 || s === 14 || s === 15;
-      if (bar % 2 === 1 && s === 14) riffDur = stepDur * 2.4;
+      if (bar % 2 === 1 && s === 14) riffDur = stepDur * 1.9;
     }
 
     if (riffNote > 0) {
-      this._bgmBass(riffNote, t, riffDur, isAccent ? 0.38 : 0.28);
-      this._bgmGuitar(riffNote * (isAccent ? 1 : 2), t, riffDur * 0.92, isAccent ? (isBoss ? 0.23 : 0.18) : 0.12);
+      this._bgmBass(riffNote, t, riffDur, isAccent ? 0.44 : 0.34);
+      // Power-chord wall (root + fifth)
+      this._bgmGuitar(riffNote * (isAccent ? 1 : 2), t, riffDur * 0.95, isAccent ? 0.26 : 0.17);
+      if (isAccent) {
+        this._bgmGuitar(riffNote * 1.498, t, riffDur * 0.9, 0.19); // Power chord 5th!
+      }
     }
 
-    // --- 3. OCTAVE LEAD HARMONY (bars 2, 3, 5, 6) ---
-    if (bar === 2 || bar === 3 || bar === 6) {
-      const leadMap = { 2: E4, 6: D4, 10: C4, 14: Bb3, 15: bar === 2 || bar === 6 ? B3 : 0 };
+    // --- 3. SCREAMING OCTAVE LEAD (bars 1, 2, 3, 5, 6, 7) ---
+    if (bar === 1 || bar === 2 || bar === 3 || bar === 6) {
+      const leadMap = { 2: E4, 6: D4, 10: C4, 14: Bb3, 15: (bar % 2 === 0) ? B3 : C4 };
       const lead = leadMap[s] || 0;
       if (lead > 0) {
-        this._bgmLead(lead, t, stepDur * 1.9, isBoss ? 0.16 : 0.12);
+        this._bgmLead(lead, t, stepDur * 1.9, isBoss ? 0.21 : 0.16);
       }
     } else if (bar === 5) {
-      const leadB = { 2: A3, 6: G3, 10: F3, 14: Eb3 };
+      const leadB = { 2: A3, 6: G3, 10: F3, 14: Eb3, 15: F3 };
       const lead = leadB[s] || 0;
       if (lead > 0) {
-        this._bgmLead(lead * 2, t, stepDur * 1.9, isBoss ? 0.15 : 0.11);
+        this._bgmLead(lead * 2, t, stepDur * 1.8, isBoss ? 0.19 : 0.15);
+      }
+    } else if (bar === 7) {
+      const leadTurn = { 0: B3, 4: Bb3, 6: A3, 8: G3, 12: E4 };
+      const lead = leadTurn[s] || 0;
+      if (lead > 0) {
+        this._bgmLead(lead, t, stepDur * 2.2, 0.18);
       }
     }
+  }
+
+  _bgmCrash(t, gainVal) {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(3400, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gainVal, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.bgmGain);
+    src.start(t);
+    src.stop(t + 0.44);
   }
 
   _bgmKick(t, gainVal) {

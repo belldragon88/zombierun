@@ -913,9 +913,9 @@ function pickZombieType() {
 
 function spawnZombie() {
   const p = state.player;
-  // 맵 전체 최대 좀비 수 1,000마리 상한 + 난이도에 따른 활발한 출현
+  // 맵 전체 최대 좀비 수 1,000마리 상한 + 레벨별 출현량 소폭 조정
   const MAX_MAP_ZOMBIES = 1000;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(26 + state.difficultyRatio * 250));
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(22 + state.difficultyRatio * 210));
   if (state.zombies.length >= maxZombies) return;
 
   // 시야 안개 경계 바로 바깥에서 스폰 -> 모바일에서도 좀비가 늦지 않고 즉시 시야로 걸어나옴
@@ -923,7 +923,7 @@ function spawnZombie() {
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
-  const batchCount = 2 + Math.floor(state.difficultyRatio * 3);
+  const batchCount = 2 + Math.floor(state.difficultyRatio * 2.2);
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
@@ -1332,8 +1332,8 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false, canCorpse =
       return;
     }
 
-    // 25% 확률로 시체가 남아 3초 뒤 매우 느린 좀비로 부활 (확인사살 가능)
-    if (canCorpse && !z.wasRevived && state.corpses.length < 120 && Math.random() < 0.25) {
+    // 10% 확률로 시체가 남아 3초 뒤 매우 느린 좀비로 부활 (확인사살 가능)
+    if (canCorpse && !z.wasRevived && state.corpses.length < 120 && Math.random() < 0.10) {
       state.corpses.push({
         x: z.x,
         y: z.y,
@@ -2138,9 +2138,9 @@ function update(dt) {
     state.zombieSpawnTimer -= dt;
     if (state.zombieSpawnTimer <= 0) {
       spawnZombie();
-      // 더 활발한 좀비 출현 템포: 0.72s -> 0.24s
-      const interval = 0.72 - state.difficultyRatio * 0.46;
-      state.zombieSpawnTimer = Math.max(0.24, interval);
+      // 균형 잡힌 좀비 출현 템포: 0.78s -> 0.30s
+      const interval = 0.78 - state.difficultyRatio * 0.48;
+      state.zombieSpawnTimer = Math.max(0.30, interval);
     }
   }
 
@@ -2865,35 +2865,50 @@ function render() {
     ctx.fill();
   }
 
-  // Downed Zombie Corpses (3초 뒤 부활 - 확인사살 대상)
+  // Downed Zombie Corpses (신체 훼손 + 피 흘리며 쓰러진 시체, 게이지 없음)
   for (const c of state.corpses) {
     const sx = toScreenX(c.x);
     const sy = toScreenY(c.y);
     if (sx < -40 || sx > effW + 40 || sy < -40 || sy > effH + 40) continue;
-    const twitch = c.reviveTimer < 1.2 ? Math.sin(state.elapsed * 32) * 1.5 : 0;
+    const twitch = c.reviveTimer < 1.0 ? Math.sin(state.elapsed * 30) * 1.4 : 0;
+    const bleedPulse = 1 + Math.sin(state.elapsed * 4 + c.x) * 0.08;
     ctx.save();
     ctx.translate(sx + twitch, sy);
-    // 부활 임박 3초 원형 링
-    const prog = clamp(1 - c.reviveTimer / c.maxRevive, 0, 1);
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.25)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, c.radius + 5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = c.reviveTimer < 1.0 ? '#ef4444' : '#f59e0b';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, c.radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
-    ctx.stroke();
 
-    // 쓰러진 좀비 몸체
-    ctx.rotate(c.angle);
-    ctx.fillStyle = c.hitFlash > 0 ? '#ffffff' : '#4b5563';
-    ctx.fillRect(-c.radius * 0.9, -c.radius * 0.45, c.radius * 1.6, c.radius * 0.9);
-    ctx.fillStyle = c.hitFlash > 0 ? '#fef08a' : '#374151';
+    // 번져나가는 핏자국 웅덩이
+    ctx.fillStyle = 'rgba(127, 29, 29, 0.78)';
     ctx.beginPath();
-    ctx.arc(c.radius * 0.65, 0, c.radius * 0.45, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, c.radius * 1.45 * bleedPulse, c.radius * 0.95 * bleedPulse, c.angle * 0.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = 'rgba(185, 28, 28, 0.65)';
+    ctx.beginPath();
+    ctx.arc(-c.radius * 0.6, -c.radius * 0.4, c.radius * 0.45, 0, Math.PI * 2);
+    ctx.arc(c.radius * 0.8, c.radius * 0.35, c.radius * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(c.angle);
+
+    // 꺾인 팔 & 잘린 다리 파편
+    ctx.fillStyle = c.hitFlash > 0 ? '#ffffff' : '#4d7c0f';
+    ctx.fillRect(-c.radius * 0.2, -c.radius * 0.95, 6, c.radius * 0.55);
+    ctx.fillRect(-c.radius * 1.15, c.radius * 0.22, c.radius * 0.55, 5);
+
+    // 훼손된 좀비 몸통 + 붉은 상처/갈비뼈 자국
+    ctx.fillStyle = c.hitFlash > 0 ? '#ffffff' : '#3f6212';
+    ctx.fillRect(-c.radius * 0.8, -c.radius * 0.46, c.radius * 1.35, c.radius * 0.92);
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(-c.radius * 0.45, -c.radius * 0.28, c.radius * 0.72, c.radius * 0.56);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-c.radius * 0.35, -3, 3, 6);
+    ctx.fillRect(-c.radius * 0.1, -3, 3, 6);
+
+    // 피 묻은 머리 (약간 어긋난 위치)
+    ctx.fillStyle = c.hitFlash > 0 ? '#fef08a' : '#65a30d';
+    ctx.beginPath();
+    ctx.arc(c.radius * 0.72, 2, c.radius * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(c.radius * 0.42, -2, 6, 5);
     ctx.restore();
   }
 
