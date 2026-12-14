@@ -1174,24 +1174,41 @@ function callSpecOps(lx, ly) {
 
 function deploySpecOpsSquad(so) {
   so.units = [];
+  // 착륙 하강풍으로 LZ 바로 위 일반 좀비들을 살짝 밀어내어 착륙 즉시 전사 방지
+  for (let i = 0; i < state.zombies.length; i++) {
+    const z = state.zombies[i];
+    if (z.isBoss) continue;
+    const dx = z.x - so.lzX;
+    const dy = z.y - so.lzY;
+    const d = Math.hypot(dx, dy);
+    if (d < 95) {
+      const ang = d > 1 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2;
+      z.vxKnock += Math.cos(ang) * 260;
+      z.vyKnock += Math.sin(ang) * 260;
+    }
+  }
+
   for (let i = 0; i < 5; i++) {
     const a = (Math.PI * 2 * i) / 5 - Math.PI / 2;
-    const ux = clamp(so.lzX + Math.cos(a) * 32, WORLD_MIN + 24, WORLD_MAX - 24);
-    const uy = clamp(so.lzY + Math.sin(a) * 32, WORLD_MIN + 24, WORLD_MAX - 24);
+    const rawX = clamp(so.lzX + Math.cos(a) * 32, WORLD_MIN + 24, WORLD_MAX - 24);
+    const rawY = clamp(so.lzY + Math.sin(a) * 32, WORLD_MIN + 24, WORLD_MAX - 24);
+    const pos = findNearestWalkableSpot(rawX, rawY, 14, a);
     so.units.push({
-      x: ux,
-      y: uy,
-      patrolX: ux,
-      patrolY: uy,
+      x: pos.x,
+      y: pos.y,
+      patrolX: pos.x,
+      patrolY: pos.y,
       moveTimer: randRange(0.5, 1.8),
       walkPhase: Math.random() * Math.PI * 2,
       isMoving: false,
       aimAngle: a,
       fireTimer: randRange(0.02, 0.14),
       muzzleFlashTimer: 0,
+      invulnTimer: 1.5,
     });
   }
-  showToast(`🪖 특수부대 5명 전개! (현재 총 ${state.specOpsList.length * 5}명 작전 중)`, 2.8);
+  const totalUnits = state.specOpsList.reduce((acc, s) => acc + s.units.length, 0);
+  showToast(`🪖 특수부대 5명 전개! (현재 총 ${totalUnits}명 작전 중)`, 2.8);
 }
 
 // Explosions & Special Weapons
@@ -2209,6 +2226,7 @@ function update(dt) {
     for (let i = 0; i < so.units.length; i++) {
       const u = so.units[i];
       if (u.muzzleFlashTimer > 0) u.muzzleFlashTimer -= dt;
+      if (u.invulnTimer > 0) u.invulnTimer -= dt;
 
       if (so.phase === 'extract_in') {
         u.patrolX = so.lzX;
@@ -2706,6 +2724,7 @@ function update(dt) {
       const units = state.specOpsList[sIdx].units;
       for (let uIdx = units.length - 1; uIdx >= 0; uIdx--) {
         const u = units[uIdx];
+        if (u.invulnTimer > 0) continue;
         let hitUnit = Math.hypot(u.x - z.x, u.y - z.y) < z.radius + 13;
         if (!hitUnit && z.bossVariant === 'serpent' && z.segments) {
           for (let s = 0; s < z.segments.length; s++) {
