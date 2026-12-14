@@ -551,6 +551,11 @@ class SoundEngine {
     } else if (weaponId === 'plasma') {
       this.playTone({ freq: 1100 * pitchJitter, endFreq: 240, duration: 0.09, type: 'sawtooth', gain: 0.085 });
       this.playTone({ freq: 560 * pitchJitter, endFreq: 140, duration: 0.09, type: 'sine', gain: 0.085 });
+    } else if (weaponId === 'chain_lightning') {
+      // Crisp electric arc crackle + high-voltage zap
+      this._playNoiseBurst({ duration: 0.09, filterType: 'bandpass', filterFreq: 3400 * pitchJitter, filterEndFreq: 1100, q: 1.6, gain: 0.14, distort: true });
+      this.playTone({ freq: 1450 * pitchJitter, endFreq: 380, duration: 0.11, type: 'sawtooth', gain: 0.09 });
+      this.playTone({ delay: 0.035, freq: 980 * pitchJitter, endFreq: 520, duration: 0.08, type: 'square', gain: 0.05 });
     } else if (weaponId === 'rocket') {
       this.playTone({ freq: 145, endFreq: 42, duration: 0.18, type: 'triangle', gain: 0.17 });
       this._playNoiseBurst({ duration: 0.24, filterType: 'bandpass', filterFreq: 480, filterEndFreq: 1100, q: 1.1, gain: 0.17, distort: true });

@@ -786,6 +786,7 @@ const PICKUP_POOL = [
   { kind: 'weapon', sub: 'double_shotgun', weight: 14, icon: '💢', label: '더블배럴 샷건', color: '#f97316' },
   { kind: 'weapon', sub: 'gatling', weight: 15, icon: '⚙️', label: '개틀링건', color: '#fde047' },
   { kind: 'weapon', sub: 'plasma', weight: 14, icon: '🔵', label: '플라즈마건', color: '#38bdf8' },
+  { kind: 'weapon', sub: 'chain_lightning', weight: 15, icon: '🌩️', label: '체인라이트닝건', color: '#a78bfa' },
   { kind: 'weapon', sub: 'flamethrower', weight: 16, icon: '🔥', label: '화염방사기', color: '#f97316' },
   { kind: 'weapon', sub: 'rocket', weight: 15, icon: '🚀', label: '로켓런처', color: '#ef4444' },
   { kind: 'weapon', sub: 'railgun', weight: 14, icon: '⚡', label: '레일건', color: '#38bdf8' },
@@ -852,6 +853,7 @@ function spawnPickup(nearEscape = false) {
 
 function spawnInitialItems() {
   spawnPickup(true);
+  spawnPickup(true);
   spawnPickup(false);
   spawnInitialBarrels();
 }
@@ -913,9 +915,9 @@ function pickZombieType() {
 
 function spawnZombie() {
   const p = state.player;
-  // 맵 전체 최대 좀비 수 1,000마리 상한 + 레벨별 출현량 소폭 조정
+  // 맵 전체 최대 좀비 수 1,000마리 상한 + 좀비 출현량 완화
   const MAX_MAP_ZOMBIES = 1000;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(22 + state.difficultyRatio * 210));
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(14 + state.difficultyRatio * 126));
   if (state.zombies.length >= maxZombies) return;
 
   // 시야 안개 경계 바로 바깥에서 스폰 -> 모바일에서도 좀비가 늦지 않고 즉시 시야로 걸어나옴
@@ -923,7 +925,7 @@ function spawnZombie() {
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
-  const batchCount = 2 + Math.floor(state.difficultyRatio * 2.2);
+  const batchCount = 1 + Math.floor(state.difficultyRatio * 1.6);
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
@@ -1520,6 +1522,133 @@ function firePlayerWeapon() {
     return true;
   }
 
+  if (w.isChainLightning) {
+    // 체인라이트닝건: 가까운 좀비(또는 드럼통/시체)에게 순서대로 전기가 연쇄 전이!
+    const sx = p.x + Math.cos(baseAngle) * (p.radius + 8);
+    const sy = p.y + Math.sin(baseAngle) * (p.radius + 8);
+    const hitSet = new Set();
+    const arcNodes = [{ x: sx, y: sy }];
+    let curX = sx;
+    let curY = sy;
+
+    for (let hop = 0; hop < w.chainCount; hop++) {
+      let bestTarget = null;
+      let bestType = null; // 'zombie' | 'barrel' | 'corpse'
+      let bestIdx = -1;
+      let bestDist = hop === 0 ? w.range + 110 : w.chainRange;
+
+      if (hop === 0 && target) {
+        bestTarget = target;
+        if (state.zombies.includes(target)) {
+          bestType = 'zombie';
+          bestIdx = state.zombies.indexOf(target);
+        } else if (state.barrels.includes(target)) {
+          bestType = 'barrel';
+          bestIdx = state.barrels.indexOf(target);
+        } else if (state.corpses.includes(target)) {
+          bestType = 'corpse';
+          bestIdx = state.corpses.indexOf(target);
+        }
+      } else {
+        for (let j = 0; j < state.zombies.length; j++) {
+          const z = state.zombies[j];
+          if (hitSet.has(z)) continue;
+          const d = Math.hypot(z.x - curX, z.y - curY);
+          if (d <= bestDist) {
+            bestDist = d;
+            bestTarget = z;
+            bestType = 'zombie';
+            bestIdx = j;
+          }
+        }
+        if (!bestTarget) {
+          for (let k = 0; k < state.barrels.length; k++) {
+            const br = state.barrels[k];
+            if (hitSet.has(br)) continue;
+            const d = Math.hypot(br.x - curX, br.y - curY);
+            if (d <= bestDist) {
+              bestDist = d;
+              bestTarget = br;
+              bestType = 'barrel';
+              bestIdx = k;
+            }
+          }
+        }
+      }
+
+      if (!bestTarget) break;
+      hitSet.add(bestTarget);
+      const tx = bestTarget.x;
+      const ty = bestTarget.y;
+      arcNodes.push({ x: tx, y: ty });
+
+      const hopDmg = Math.max(46, w.damage - hop * 5);
+      if (bestType === 'zombie' && bestIdx >= 0) {
+        const ang = Math.atan2(ty - curY, tx - curX);
+        damageZombie(bestIdx, hopDmg, Math.cos(ang) * w.knockback, Math.sin(ang) * w.knockback);
+      } else if (bestType === 'barrel' && bestIdx >= 0) {
+        bestTarget.hp -= hopDmg;
+        bestTarget.hitFlash = 0.1;
+        if (bestTarget.hp <= 0) explodeBarrel(bestIdx);
+      } else if (bestType === 'corpse' && bestIdx >= 0) {
+        damageCorpse(bestIdx, hopDmg);
+      }
+
+      // 전기 스파크 파티클
+      for (let sp = 0; sp < 4; sp++) {
+        const sa = Math.random() * Math.PI * 2;
+        const spd = randRange(40, 140);
+        state.particles.push({
+          x: tx,
+          y: ty,
+          vx: Math.cos(sa) * spd,
+          vy: Math.sin(sa) * spd,
+          radius: randRange(2, 3.8),
+          color: sp % 2 === 0 ? '#c4b5fd' : '#38bdf8',
+          life: 0.22,
+          maxLife: 0.22,
+        });
+      }
+
+      curX = tx;
+      curY = ty;
+    }
+
+    if (arcNodes.length >= 2) {
+      // 각 연결 구간을 지그재그 번개 정점으로 분할
+      const jagged = [{ x: arcNodes[0].x, y: arcNodes[0].y }];
+      for (let n = 0; n < arcNodes.length - 1; n++) {
+        const ax = arcNodes[n].x;
+        const ay = arcNodes[n].y;
+        const bx = arcNodes[n + 1].x;
+        const by = arcNodes[n + 1].y;
+        const segLen = Math.hypot(bx - ax, by - ay) || 1;
+        const nx = -(by - ay) / segLen;
+        const ny = (bx - ax) / segLen;
+        const subSteps = 3;
+        for (let st = 1; st < subSteps; st++) {
+          const frac = st / subSteps;
+          const jitter = randRange(-14, 14);
+          jagged.push({
+            x: ax + (bx - ax) * frac + nx * jitter,
+            y: ay + (by - ay) * frac + ny * jitter,
+          });
+        }
+        jagged.push({ x: bx, y: by });
+      }
+      state.beams.push({
+        isLightning: true,
+        points: jagged,
+        color: '#a78bfa',
+        life: 0.22,
+        maxLife: 0.22,
+      });
+      addShake(2.5, 0.06);
+      sound.playShoot(w.id);
+      return true;
+    }
+  }
+
   if (w.isRailgun) {
     // 레일건: 직선 경로 위 모든 좀비를 일렬 관통!
     const sx = p.x + Math.cos(baseAngle) * (p.radius + 8);
@@ -1543,6 +1672,30 @@ function firePlayerWeapon() {
           Math.cos(baseAngle) * w.knockback,
           Math.sin(baseAngle) * w.knockback
         );
+      }
+    }
+
+    // 레일건 빔 경로 위 드럼통 폭파 & 시체 확인사살
+    for (let k = state.barrels.length - 1; k >= 0; k--) {
+      const br = state.barrels[k];
+      const t = clamp(((br.x - sx) * dx + (br.y - sy) * dy) / lenSq, 0, 1);
+      const projX = sx + t * dx;
+      const projY = sy + t * dy;
+      if (Math.hypot(br.x - projX, br.y - projY) <= br.radius + 14) {
+        br.hp -= w.damage;
+        br.hitFlash = 0.1;
+        if (br.hp <= 0) {
+          explodeBarrel(k);
+        }
+      }
+    }
+    for (let k = state.corpses.length - 1; k >= 0; k--) {
+      const c = state.corpses[k];
+      const t = clamp(((c.x - sx) * dx + (c.y - sy) * dy) / lenSq, 0, 1);
+      const projX = sx + t * dx;
+      const projY = sy + t * dy;
+      if (Math.hypot(c.x - projX, c.y - projY) <= c.radius + 14) {
+        damageCorpse(k, w.damage);
       }
     }
 
@@ -2164,9 +2317,9 @@ function update(dt) {
     state.zombieSpawnTimer -= dt;
     if (state.zombieSpawnTimer <= 0) {
       spawnZombie();
-      // 균형 잡힌 좀비 출현 템포: 0.78s -> 0.30s
-      const interval = 0.78 - state.difficultyRatio * 0.48;
-      state.zombieSpawnTimer = Math.max(0.30, interval);
+      // 완화된 좀비 출현 템포: 0.96s -> 0.42s
+      const interval = 0.96 - state.difficultyRatio * 0.54;
+      state.zombieSpawnTimer = Math.max(0.42, interval);
     }
   }
 
@@ -2206,13 +2359,13 @@ function update(dt) {
     }
   }
 
-  // 5. Item Spawning & Pickup (더 자주 등장해 골목 싸움 재미 강화)
+  // 5. Item Spawning & Pickup (아이템 더 자주 드랍)
   state.itemSpawnTimer -= dt;
   if (state.itemSpawnTimer <= 0) {
-    if (state.pickups.length < 6) {
+    if (state.pickups.length < 9) {
       spawnPickup(Math.random() < 0.65);
     }
-    state.itemSpawnTimer = randRange(4.5, 7.5);
+    state.itemSpawnTimer = randRange(2.4, 4.2);
   }
 
   for (let i = state.pickups.length - 1; i >= 0; i--) {
@@ -3192,26 +3345,43 @@ function render() {
   }
   ctx.restore();
 
-  // Railgun Beams (Additive Glow)
+  // Railgun Beams & Chain Lightning Arcs (Additive Glow)
   if (state.beams.length > 0) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const bm of state.beams) {
       const a = clamp(bm.life / bm.maxLife, 0, 1);
       ctx.globalAlpha = a;
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 10 * a + 2;
-      ctx.beginPath();
-      ctx.moveTo(toScreenX(bm.x1), toScreenY(bm.y1));
-      ctx.lineTo(toScreenX(bm.x2), toScreenY(bm.y2));
-      ctx.stroke();
+      if (bm.isLightning && bm.points && bm.points.length >= 2) {
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#a78bfa';
+        ctx.lineWidth = 7 * a + 2;
+        ctx.beginPath();
+        ctx.moveTo(toScreenX(bm.points[0].x), toScreenY(bm.points[0].y));
+        for (let pIdx = 1; pIdx < bm.points.length; pIdx++) {
+          ctx.lineTo(toScreenX(bm.points[pIdx].x), toScreenY(bm.points[pIdx].y));
+        }
+        ctx.stroke();
 
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3 * a + 1;
-      ctx.beginPath();
-      ctx.moveTo(toScreenX(bm.x1), toScreenY(bm.y1));
-      ctx.lineTo(toScreenX(bm.x2), toScreenY(bm.y2));
-      ctx.stroke();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2.4 * a + 0.8;
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 10 * a + 2;
+        ctx.beginPath();
+        ctx.moveTo(toScreenX(bm.x1), toScreenY(bm.y1));
+        ctx.lineTo(toScreenX(bm.x2), toScreenY(bm.y2));
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3 * a + 1;
+        ctx.beginPath();
+        ctx.moveTo(toScreenX(bm.x1), toScreenY(bm.y1));
+        ctx.lineTo(toScreenX(bm.x2), toScreenY(bm.y2));
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -3926,6 +4096,13 @@ function drawPlayer(sx, sy) {
     ctx.fillRect(-4, -5, 28, 10);
     ctx.fillStyle = '#ef4444';
     ctx.fillRect(22, -4, 5, 8);
+  } else if (wid === 'chain_lightning') {
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillRect(6, -4, 22, 8);
+    ctx.fillStyle = '#a78bfa';
+    ctx.fillRect(14, -3, 10, 6);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(26, -2, 5, 4);
   } else if (wid === 'railgun') {
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(6, -4, 24, 8);

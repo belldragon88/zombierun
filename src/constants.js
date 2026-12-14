@@ -2,8 +2,8 @@ const PLAYER_BASE_SPEED = 175;
 const PLAYER_MAX_HP = 1;
 const PLAYER_RADIUS = 16;
 
-const MAX_DIFFICULTY_TIME = 180; // 20초 * 9단계 = 3분 도달 시 최고 난이도 고정
-const DIFFICULTY_STEP_SECONDS = 20; // 20초 단위로 난이도 상승
+const MAX_DIFFICULTY_TIME = 540; // 60초(1분) * 9단계 = 9분 도달 시 최고 난이도 고정
+const DIFFICULTY_STEP_SECONDS = 60; // 1분 단위로 난이도 상승
 const MAX_DIFFICULTY_LEVEL = 10;
 
 const NUKE_PEACE_DURATION = 30; // 핵폭탄 후 30초간 좀비 미출현
@@ -201,6 +201,25 @@ const WEAPONS = {
     knockback: 85,
     pierce: 2,
     isPlasma: true,
+  },
+  chain_lightning: {
+    id: 'chain_lightning',
+    name: '체인라이트닝건',
+    icon: '🌩️',
+    duration: 16,
+    fireInterval: 0.34,
+    bulletSpeed: 0,
+    damage: 78,
+    pellets: 1,
+    spread: 0,
+    range: 460,
+    color: '#a78bfa',
+    radius: 6,
+    knockback: 45,
+    pierce: 6,
+    isChainLightning: true,
+    chainCount: 6,
+    chainRange: 185,
   },
 };
 
