@@ -276,6 +276,7 @@ function createInitialState() {
     barrels: [],
     napalmZones: [],
     zombies: [],
+    corpses: [],
     bullets: [],
     pickups: [],
     particles: [],
@@ -912,8 +913,9 @@ function pickZombieType() {
 
 function spawnZombie() {
   const p = state.player;
-  // 전략적 회피와 골목 전투가 가능하도록 적정 규모(초기 14 -> 최고 130마리)로 조정
-  const maxZombies = Math.floor(14 + state.difficultyRatio * 116);
+  // 맵 전체 최대 좀비 수 1,000마리 상한 + 난이도에 따른 활발한 출현
+  const MAX_MAP_ZOMBIES = 1000;
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(26 + state.difficultyRatio * 250));
   if (state.zombies.length >= maxZombies) return;
 
   // 시야 안개 경계 바로 바깥에서 스폰 -> 모바일에서도 좀비가 늦지 않고 즉시 시야로 걸어나옴
@@ -921,7 +923,7 @@ function spawnZombie() {
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
-  const batchCount = 1 + Math.floor(state.difficultyRatio * 1.4);
+  const batchCount = 2 + Math.floor(state.difficultyRatio * 3);
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
@@ -1198,7 +1200,18 @@ function explodeAt(x, y, radius, damage, isNuke = false) {
     const d = Math.hypot(z.x - x, z.y - y);
     if (isNuke || d <= radius + z.radius) {
       const appliedDmg = z.isBoss ? Math.min(damage, isNuke ? 1200 : 550) : damage;
-      damageZombie(i, appliedDmg, 0, 0, true);
+      damageZombie(i, appliedDmg, 0, 0, true, !isNuke);
+    }
+  }
+
+  if (isNuke) {
+    state.corpses = [];
+  } else {
+    for (let k = state.corpses.length - 1; k >= 0; k--) {
+      const c = state.corpses[k];
+      if (Math.hypot(c.x - x, c.y - y) <= radius + c.radius) {
+        damageCorpse(k, damage);
+      }
     }
   }
 }
@@ -1236,7 +1249,37 @@ function triggerBomb() {
   addFloatingText(p.x, p.y - 34, '💣 BOOM!', '#fb923c');
 }
 
-function damageZombie(index, amount, kx = 0, ky = 0, silent = false) {
+function damageCorpse(cIdx, amount) {
+  const c = state.corpses[cIdx];
+  if (!c) return;
+  c.hp -= amount;
+  c.hitFlash = 0.1;
+  sound.playBulletImpact();
+  if (c.hp <= 0) {
+    state.score += 10;
+    sound.playKill(c.typeId);
+    if (state.decals.length < 180) {
+      state.decals.push({ x: c.x, y: c.y, radius: c.radius * 1.15, alpha: 0.5 });
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = randRange(35, 140);
+      state.particles.push({
+        x: c.x,
+        y: c.y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        radius: randRange(2.5, 4.5),
+        color: '#ef4444',
+        life: randRange(0.2, 0.4),
+        maxLife: 0.4,
+      });
+    }
+    state.corpses.splice(cIdx, 1);
+  }
+}
+
+function damageZombie(index, amount, kx = 0, ky = 0, silent = false, canCorpse = true) {
   const z = state.zombies[index];
   if (!z) return;
   z.hp -= amount;
@@ -1287,6 +1330,26 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false) {
       }
       state.zombies.splice(index, 1);
       return;
+    }
+
+    // 25% 확률로 시체가 남아 3초 뒤 매우 느린 좀비로 부활 (확인사살 가능)
+    if (canCorpse && !z.wasRevived && state.corpses.length < 120 && Math.random() < 0.25) {
+      state.corpses.push({
+        x: z.x,
+        y: z.y,
+        radius: z.radius,
+        hp: 22,
+        maxHp: 22,
+        reviveTimer: 3.0,
+        maxRevive: 3.0,
+        typeId: z.typeId,
+        color: z.color,
+        headColor: z.headColor,
+        damage: z.damage,
+        score: z.score,
+        angle: randRange(0, Math.PI * 2),
+        hitFlash: 0,
+      });
     }
 
     // 피 데칼 & 파티클
@@ -1357,6 +1420,24 @@ function firePlayerWeapon() {
   if (nearestBarrel && (!target || minDist > 115)) {
     secondTarget = target;
     target = nearestBarrel;
+  }
+
+  // 초근접 생존 좀비(140px 이내)가 없으면 쓰러진 시체를 확인사살 타겟으로 인식
+  if (!target || minDist > 140) {
+    let nearestCorpse = null;
+    let minCorpseDist = Math.min(maxCheckDist, minDist);
+    for (let i = 0; i < state.corpses.length; i++) {
+      const c = state.corpses[i];
+      const cd = Math.max(0, Math.hypot(c.x - p.x, c.y - p.y) - c.radius);
+      if (cd < minCorpseDist) {
+        minCorpseDist = cd;
+        nearestCorpse = c;
+      }
+    }
+    if (nearestCorpse) {
+      secondTarget = target;
+      target = nearestCorpse;
+    }
   }
 
   if (!target) return false;
@@ -2057,9 +2138,45 @@ function update(dt) {
     state.zombieSpawnTimer -= dt;
     if (state.zombieSpawnTimer <= 0) {
       spawnZombie();
-      // 전략적 전투 템포: 1.05s -> 0.38s (고정)
-      const interval = 1.05 - state.difficultyRatio * 0.67;
-      state.zombieSpawnTimer = Math.max(0.38, interval);
+      // 더 활발한 좀비 출현 템포: 0.72s -> 0.24s
+      const interval = 0.72 - state.difficultyRatio * 0.46;
+      state.zombieSpawnTimer = Math.max(0.24, interval);
+    }
+  }
+
+  // 쓰러진 좀비 시체 업데이트 (3초 경과 시 매우 느린 좀비로 부활, 차량으로 밟으면 즉시 확인사살)
+  for (let i = state.corpses.length - 1; i >= 0; i--) {
+    const c = state.corpses[i];
+    if (c.hitFlash > 0) c.hitFlash -= dt;
+    if (p.vehicle && Math.hypot(c.x - p.x, c.y - p.y) < p.radius + c.radius) {
+      damageCorpse(i, 999);
+      continue;
+    }
+    c.reviveTimer -= dt;
+    if (c.reviveTimer <= 0) {
+      state.corpses.splice(i, 1);
+      if (state.zombies.length < 1000) {
+        state.zombies.push({
+          x: c.x,
+          y: c.y,
+          radius: c.radius,
+          hp: 35,
+          maxHp: 35,
+          speed: 22,
+          damage: c.damage,
+          score: c.score,
+          color: '#6b7280',
+          headColor: '#374151',
+          typeId: c.typeId,
+          wasRevived: true,
+          hitFlash: 0,
+          vxKnock: 0,
+          vyKnock: 0,
+          wobble: Math.random() * Math.PI * 2,
+          slideSign: Math.random() < 0.5 ? 1 : -1,
+        });
+        addFloatingText(c.x, c.y - 20, '🧟 부활!', '#c084fc');
+      }
     }
   }
 
@@ -2124,6 +2241,28 @@ function update(dt) {
           if (b.pierceLeft <= 0) {
             removeBullet = true;
             break;
+          }
+        }
+      }
+    }
+
+    if (!removeBullet) {
+      for (let k = state.corpses.length - 1; k >= 0; k--) {
+        const c = state.corpses[k];
+        if (b.hitIds.has(c)) continue;
+        if (Math.hypot(c.x - b.x, c.y - b.y) <= c.radius + b.radius) {
+          b.hitIds.add(c);
+          if (b.isCannon) {
+            explodeAt(b.x, b.y, b.blastRadius, b.damage, false);
+            removeBullet = true;
+            break;
+          } else {
+            damageCorpse(k, b.damage);
+            b.pierceLeft -= 1;
+            if (b.pierceLeft <= 0) {
+              removeBullet = true;
+              break;
+            }
           }
         }
       }
@@ -2724,6 +2863,38 @@ function render() {
     ctx.arc(sx, sy, d.radius, 0, Math.PI * 2);
     ctx.arc(sx + d.radius * 0.45, sy - d.radius * 0.25, d.radius * 0.55, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Downed Zombie Corpses (3초 뒤 부활 - 확인사살 대상)
+  for (const c of state.corpses) {
+    const sx = toScreenX(c.x);
+    const sy = toScreenY(c.y);
+    if (sx < -40 || sx > effW + 40 || sy < -40 || sy > effH + 40) continue;
+    const twitch = c.reviveTimer < 1.2 ? Math.sin(state.elapsed * 32) * 1.5 : 0;
+    ctx.save();
+    ctx.translate(sx + twitch, sy);
+    // 부활 임박 3초 원형 링
+    const prog = clamp(1 - c.reviveTimer / c.maxRevive, 0, 1);
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.25)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, c.radius + 5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = c.reviveTimer < 1.0 ? '#ef4444' : '#f59e0b';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, c.radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+    ctx.stroke();
+
+    // 쓰러진 좀비 몸체
+    ctx.rotate(c.angle);
+    ctx.fillStyle = c.hitFlash > 0 ? '#ffffff' : '#4b5563';
+    ctx.fillRect(-c.radius * 0.9, -c.radius * 0.45, c.radius * 1.6, c.radius * 0.9);
+    ctx.fillStyle = c.hitFlash > 0 ? '#fef08a' : '#374151';
+    ctx.beginPath();
+    ctx.arc(c.radius * 0.65, 0, c.radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   // Brass Shell Casings
