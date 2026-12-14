@@ -1362,8 +1362,8 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false, canCorpse =
       return;
     }
 
-    // 10% 확률로 시체가 남아 3초 뒤 매우 느린 좀비로 부활 (확인사살 가능)
-    if (canCorpse && !z.wasRevived && state.corpses.length < 120 && Math.random() < 0.10) {
+    // 30% 확률로 시체가 남아 3초 뒤 매우 느린 좀비로 부활 (확인사살 가능)
+    if (canCorpse && !z.wasRevived && state.corpses.length < 120 && Math.random() < 0.30) {
       state.corpses.push({
         x: z.x,
         y: z.y,
@@ -1537,9 +1537,9 @@ function firePlayerWeapon() {
       let bestTarget = null;
       let bestType = null; // 'zombie' | 'barrel' | 'corpse'
       let bestIdx = -1;
-      let bestDist = hop === 0 ? w.range + 110 : w.chainRange;
+      let bestDist = hop === 0 ? w.range + 25 : w.chainRange;
 
-      if (hop === 0 && target) {
+      if (hop === 0 && target && Math.hypot(target.x - p.x, target.y - p.y) <= bestDist) {
         bestTarget = target;
         if (state.zombies.includes(target)) {
           bestType = 'zombie';
