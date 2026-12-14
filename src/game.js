@@ -917,9 +917,9 @@ function pickZombieType() {
 
 function spawnZombie() {
   const p = state.player;
-  // 맵 전체 최대 좀비 수 1,000마리 상한 + 좀비 출현량 완화
+  // 좀비 출현수 고정 (레벨과 무관하게 일정한 출현 유지, 맵 최대 1,000마리 상한)
   const MAX_MAP_ZOMBIES = 1000;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(14 + state.difficultyRatio * 126));
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, 160);
   if (state.zombies.length >= maxZombies) return;
 
   // 시야 안개 경계 바로 바깥에서 스폰 -> 모바일에서도 좀비가 늦지 않고 즉시 시야로 걸어나옴
@@ -927,7 +927,7 @@ function spawnZombie() {
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
-  const batchCount = 1 + Math.floor(state.difficultyRatio * 1.6);
+  const batchCount = 2;
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
@@ -956,7 +956,7 @@ function spawnZombie() {
     }
     if (!valid) continue;
 
-    const hpMult = 1 + state.difficultyRatio * 0.95;
+    const hpMult = 0.72 + state.difficultyRatio * 0.26;
     const speedMult = 1 + state.difficultyRatio * 0.14;
 
     state.zombies.push({
@@ -2330,9 +2330,8 @@ function update(dt) {
     state.zombieSpawnTimer -= dt;
     if (state.zombieSpawnTimer <= 0) {
       spawnZombie();
-      // 완화된 좀비 출현 템포: 0.96s -> 0.42s
-      const interval = 0.96 - state.difficultyRatio * 0.54;
-      state.zombieSpawnTimer = Math.max(0.42, interval);
+      // 고정된 좀비 출현 템포
+      state.zombieSpawnTimer = 0.45;
     }
   }
 
@@ -3829,8 +3828,8 @@ function drawZombie(z, sx, sy) {
       const segs = z.segments || [];
       for (let s = segs.length - 1; s >= 0; s--) {
         const seg = segs[s];
-        const ssx = Math.round(toScreenX(seg.x));
-        const ssy = Math.round(toScreenY(seg.y));
+        const ssx = Math.round(sx + (seg.x - z.x));
+        const ssy = Math.round(sy + (seg.y - z.y));
         const sr = seg.r;
         ctx.save();
         ctx.translate(ssx, ssy);
