@@ -6,7 +6,7 @@ const MAX_DIFFICULTY_TIME = 360; // 40초 * 9단계 = 6분 도달 시 최고 난
 const DIFFICULTY_STEP_SECONDS = 40; // 40초 단위로 난이도 상승
 const MAX_DIFFICULTY_LEVEL = 10;
 
-const NUKE_PEACE_DURATION = 30; // 핵폭탄 후 30초간 좀비 미출현
+const NUKE_PEACE_DURATION = 10; // 핵폭탄 후 10초간 좀비 미출현
 const BOMB_BLAST_RADIUS = 340;
 const VEHICLE_DURATION = 30; // 탈것 탑승 제한시간 30초
 const BOSS_INTERVAL = 120; // 2분(120초)마다 보스전 발동
@@ -286,7 +286,7 @@ const ZOMBIE_TYPES = {
     id: 'runner',
     radius: 13,
     hp: 26,
-    speed: 66,
+    speed: 78,
     damage: 10,
     score: 18,
     color: '#facc15',

@@ -274,6 +274,7 @@ function createInitialState() {
 
     allies: [],
     specOpsList: [],
+    reinforcements: [],
     beams: [],
     barrels: [],
     barrelRespawns: [],
@@ -804,9 +805,10 @@ const PICKUP_POOL = [
   { kind: 'support', sub: 'lightning_drone', weight: 10, icon: '⚡', label: '라이트닝 드론', color: '#a78bfa' },
   { kind: 'support', sub: 'scope', weight: 15, icon: '🔭', label: '망원경', color: '#4ade80' },
   { kind: 'support', sub: 'specops', weight: 13, icon: '🚁', label: '특수부대', color: '#84cc16' },
+  { kind: 'support', sub: 'reinforcements', weight: 9, icon: '🪖', label: '지원군 호출', color: '#a3e635' },
   { kind: 'special', sub: 'bomb', weight: 14, icon: '💣', label: '폭탄', color: '#f87171' },
   { kind: 'special', sub: 'nuke', weight: 6, icon: '☢️', label: '핵폭탄', color: '#fde047' },
-  { kind: 'special', sub: 'cooldown', weight: 20, icon: '❄️', label: '난이도 다운', color: '#67e8f9' },
+  { kind: 'special', sub: 'cooldown', weight: 7, icon: '❄️', label: '난이도 다운', color: '#67e8f9' },
   { kind: 'armor', sub: 'armor', weight: 14, icon: '🦺', label: '방탄 갑옷', color: '#60a5fa' },
   { kind: 'repair', sub: 'repair', weight: 12, icon: '🔧', label: '수리 키트', color: '#4ade80' },
 ];
@@ -1029,9 +1031,9 @@ function pickZombieType() {
 
 function spawnZombie() {
   const p = state.player;
-  // LV.1(45마리) -> LV.10(500마리), 맵 전체 최대 500마리 상한
-  const MAX_MAP_ZOMBIES = 500;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(45 + state.difficultyRatio * 455));
+  // LV.1(45마리) -> LV.10(700마리), 맵 전체 최대 700마리 상한
+  const MAX_MAP_ZOMBIES = 700;
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(45 + state.difficultyRatio * 655));
   if (state.zombies.length >= maxZombies) return;
 
   // 훨씬 넓은 반경에서 사방으로 리스폰 (시야 안개 밖 180~620px)
@@ -1099,8 +1101,8 @@ const BOSS_ROTATION = [
     icon: '🧬',
     toastName: '돌연변이 거수 (MUTANT COLOSSUS)',
     radius: 132,
-    speedBase: 88,
-    speedStep: 5,
+    speedBase: 112,
+    speedStep: 6,
     color: '#991b1b',
     headColor: '#450a0a',
   },
@@ -1110,8 +1112,8 @@ const BOSS_ROTATION = [
     icon: '🧟',
     toastName: '초거대 거인 좀비 (TITAN GIANT)',
     radius: 146,
-    speedBase: 80,
-    speedStep: 4.5,
+    speedBase: 102,
+    speedStep: 5.5,
     color: '#3f6212',
     headColor: '#1a2e05',
   },
@@ -1121,8 +1123,8 @@ const BOSS_ROTATION = [
     icon: '🐍',
     toastName: '거대 뱀 좀비 (NECRO SERPENT)',
     radius: 88,
-    speedBase: 108,
-    speedStep: 5.5,
+    speedBase: 132,
+    speedStep: 6.5,
     color: '#065f46',
     headColor: '#022c22',
   },
@@ -1181,7 +1183,7 @@ function spawnBoss() {
     radius: bossDef.radius,
     hp: bossHp,
     maxHp: bossHp,
-    speed: bossDef.speedBase + Math.min(28, (state.bossCount - 1) * bossDef.speedStep),
+    speed: bossDef.speedBase + Math.min(36, (state.bossCount - 1) * bossDef.speedStep),
     damage: 45,
     score: 1000 * state.bossCount,
     color: bossDef.color,
@@ -1259,6 +1261,105 @@ function dropBossLoot(bx, by) {
       maxTtl: 20,
     });
   }
+}
+
+function callReinforcements(lx, ly) {
+  const lzX = clamp(lx, WORLD_MIN + 110, WORLD_MAX - 110);
+  const lzY = clamp(ly, WORLD_MIN + 110, WORLD_MAX - 110);
+  const offsets = [
+    { dx: -48, dy: -32 },
+    { dx: 0, dy: 0 },
+    { dx: 48, dy: 32 },
+  ];
+  const choppers = offsets.map((o) => {
+    const tx = clamp(lzX + o.dx, WORLD_MIN + 70, WORLD_MAX - 70);
+    const ty = clamp(lzY + o.dy, WORLD_MIN + 70, WORLD_MAX - 70);
+    const hx = tx - 560;
+    const hy = ty - 240;
+    return {
+      tx,
+      ty,
+      x: hx,
+      y: hy,
+      angle: Math.atan2(ty - hy, tx - hx),
+    };
+  });
+  state.reinforcements.push({
+    phase: 'drop_in',
+    phaseTimer: 1.4,
+    lzX,
+    lzY,
+    anchorX: lzX,
+    anchorY: lzY,
+    choppers,
+    soldiers: [],
+    humvees: [],
+  });
+  sound.playHelicopter(true);
+  sound.playPickup('vehicle');
+  showToast('🚁 치누크 3대 편대 접근 중! 지원군(특공대 8명 + 험비 2대) 강하!', 3.2);
+  addFloatingText(lzX, lzY - 34, '🪖 REINFORCEMENTS INBOUND!', '#a3e635');
+}
+
+function deployReinforcements(rf) {
+  for (let i = 0; i < state.zombies.length; i++) {
+    const z = state.zombies[i];
+    if (z.isBoss) continue;
+    const dx = z.x - rf.lzX;
+    const dy = z.y - rf.lzY;
+    const d = Math.hypot(dx, dy);
+    if (d < 120) {
+      const ang = d > 1 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2;
+      z.vxKnock += Math.cos(ang) * 280;
+      z.vyKnock += Math.sin(ang) * 280;
+    }
+  }
+
+  // 험비 2대 (플레이어를 둘러싸는 좌/우 외곽 방어선)
+  const humveeSlots = [
+    { sx: -76, sy: 0 },
+    { sx: 76, sy: 0 },
+  ];
+  rf.humvees = humveeSlots.map((sl) => {
+    const pos = findNearestWalkableSpot(rf.lzX + sl.sx, rf.lzY + sl.sy, 22, 0);
+    return {
+      x: pos.x,
+      y: pos.y,
+      slotX: sl.sx,
+      slotY: sl.sy,
+      radius: 22,
+      hp: 150,
+      maxHp: 150,
+      moveAngle: 0,
+      aimAngle: 0,
+      fireTimer: randRange(0.05, 0.15),
+      muzzleFlashTimer: 0,
+      invulnTimer: 1.6,
+    };
+  });
+
+  // 특공대 8명 (플레이어를 360도 둥글게 둘러싸는 원형 스크럼)
+  rf.soldiers = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI * 2 * i) / 8 + Math.PI / 8;
+    const rDist = 58;
+    const sx = Math.cos(a) * rDist;
+    const sy = Math.sin(a) * rDist;
+    const pos = findNearestWalkableSpot(rf.lzX + sx, rf.lzY + sy, 14, a);
+    rf.soldiers.push({
+      x: pos.x,
+      y: pos.y,
+      slotX: sx,
+      slotY: sy,
+      walkPhase: Math.random() * Math.PI * 2,
+      isMoving: false,
+      aimAngle: a,
+      fireTimer: randRange(0.02, 0.16),
+      muzzleFlashTimer: 0,
+      invulnTimer: 1.6,
+    });
+  }
+  showToast('🪖 지원군 전개 완료! (특공대 8명 + 험비 2대, 전멸 시까지 엄호)', 3.0);
 }
 
 function callSpecOps(lx, ly) {
@@ -1408,7 +1509,7 @@ function triggerNuke() {
     maxLife: 3.4,
   });
   explodeAt(p.x, p.y, 900, 99999, true);
-  showToast('☢️ 핵폭탄 투하! 30초간 좀비가 나타나지 않습니다!', 3.8);
+  showToast('☢️ 핵폭탄 투하! 10초간 좀비가 나타나지 않습니다!', 3.8);
   addFloatingText(p.x, p.y - 34, '☢️ NUCLEAR STRIKE!', '#fde047');
 }
 
@@ -1518,7 +1619,7 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false, canCorpse =
         color: '#a3e635',
       });
       for (let m = 0; m < count; m++) {
-        if (state.zombies.length >= 500) break;
+        if (state.zombies.length >= 700) break;
         const ma = (Math.PI * 2 * m) / count + randRange(-0.25, 0.25);
         const mx = clamp(z.x + Math.cos(ma) * 16, WORLD_MIN + 14, WORLD_MAX - 14);
         const my = clamp(z.y + Math.sin(ma) * 16, WORLD_MIN + 14, WORLD_MAX - 14);
@@ -2040,10 +2141,12 @@ function collectPickup(item) {
       addFloatingText(p.x, p.y - 26, '🔭 VISION UP!', '#4ade80');
     } else if (item.sub === 'specops') {
       callSpecOps(item.x, item.y);
+    } else if (item.sub === 'reinforcements') {
+      callReinforcements(item.x, item.y);
     }
   } else if (item.kind === 'ally') {
     sound.playPickup('vehicle');
-    if (state.allies.length < 6) {
+    if (state.allies.length < 5) {
       state.allies.push({
         x: item.x,
         y: item.y,
@@ -2609,6 +2712,172 @@ function update(dt) {
     }
   }
 
+  // 지원군 (치누크 3대 + 특공대 8명 + 험비 2대): 스크럼 유지하며 플레이어를 아주 천천히 추적, 전원 사망 시까지 동행
+  for (let rIdx = state.reinforcements.length - 1; rIdx >= 0; rIdx--) {
+    const rf = state.reinforcements[rIdx];
+    if (rf.phase === 'drop_in') {
+      rf.phaseTimer -= dt;
+      const t = 1 - clamp(rf.phaseTimer / 1.4, 0, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      for (const ch of rf.choppers) {
+        ch.x = (ch.tx - 560) + 560 * ease;
+        ch.y = (ch.ty - 240) + 240 * ease;
+      }
+      if (rf.phaseTimer <= 0) {
+        deployReinforcements(rf);
+        rf.phase = 'drop_out';
+        rf.phaseTimer = 1.1;
+      }
+    } else if (rf.phase === 'drop_out') {
+      rf.phaseTimer -= dt;
+      for (const ch of rf.choppers) {
+        ch.x += Math.cos(ch.angle) * 520 * dt;
+        ch.y += Math.sin(ch.angle) * 520 * dt;
+      }
+      if (rf.phaseTimer <= 0) {
+        rf.phase = 'active';
+      }
+    }
+
+    if (rf.phase === 'drop_out' || rf.phase === 'active') {
+      if (rf.soldiers.length === 0 && rf.humvees.length === 0) {
+        showToast('💀 호출한 지원군(특공대·험비)이 모두 전멸했습니다!', 2.5);
+        state.reinforcements.splice(rIdx, 1);
+        continue;
+      }
+
+      // 플레이어 중심을 향해 둥글게 둘러싼 채 아주 천천히 이동(72 px/s, 텔레포트 없음)
+      const goalAnchorX = clamp(p.x, WORLD_MIN + 80, WORLD_MAX - 80);
+      const goalAnchorY = clamp(p.y, WORLD_MIN + 80, WORLD_MAX - 80);
+      const adx = goalAnchorX - rf.anchorX;
+      const ady = goalAnchorY - rf.anchorY;
+      const aDist = Math.hypot(adx, ady);
+      if (aDist > 12) {
+        const anchorSpeed = 72;
+        const step = Math.min(aDist, anchorSpeed * dt);
+        rf.anchorX += (adx / aDist) * step;
+        rf.anchorY += (ady / aDist) * step;
+      }
+
+      // 험비 2대 이동 및 루프 기관총 사격
+      for (const h of rf.humvees) {
+        if (h.invulnTimer > 0) h.invulnTimer -= dt;
+        if (h.muzzleFlashTimer > 0) h.muzzleFlashTimer -= dt;
+        const tx = clamp(rf.anchorX + h.slotX, WORLD_MIN + 26, WORLD_MAX - 26);
+        const ty = clamp(rf.anchorY + h.slotY, WORLD_MIN + 26, WORLD_MAX - 26);
+        const hdx = tx - h.x;
+        const hdy = ty - h.y;
+        const hDist = Math.hypot(hdx, hdy);
+        if (hDist > 6) {
+          const spd = Math.min(hDist * 2.5, 76);
+          h.x += (hdx / hDist) * spd * dt;
+          h.y += (hdy / hDist) * spd * dt;
+          h.moveAngle = Math.atan2(hdy, hdx);
+          resolveWorldCollision(h, h.radius);
+        }
+
+        h.fireTimer -= dt;
+        if (h.fireTimer <= 0) {
+          let nearest = null;
+          let minD = 480;
+          for (let j = 0; j < state.zombies.length; j++) {
+            const z = state.zombies[j];
+            const dz = Math.max(0, Math.hypot(z.x - h.x, z.y - h.y) - z.radius);
+            if (dz < minD) {
+              minD = dz;
+              nearest = z;
+            }
+          }
+          if (nearest) {
+            const ang = Math.atan2(nearest.y - h.y, nearest.x - h.x) + randRange(-0.06, 0.06);
+            h.aimAngle = ang;
+            h.muzzleFlashTimer = 0.045;
+            state.bullets.push({
+              x: h.x + Math.cos(ang) * 18,
+              y: h.y + Math.sin(ang) * 18,
+              prevX: h.x + Math.cos(ang) * 10,
+              prevY: h.y + Math.sin(ang) * 10,
+              vx: Math.cos(ang) * 900,
+              vy: Math.sin(ang) * 900,
+              damage: 28,
+              rangeLeft: 500,
+              radius: 4.2,
+              color: '#bef264',
+              knockback: 75,
+              pierceLeft: 1,
+              isFlame: false,
+              isCannon: false,
+              hitIds: new Set(),
+            });
+            h.fireTimer = 0.15;
+          } else {
+            h.fireTimer = 0.1;
+          }
+        }
+      }
+
+      // 지원군 특공대 8명 스크럼 이동 및 사격
+      for (const u of rf.soldiers) {
+        if (u.invulnTimer > 0) u.invulnTimer -= dt;
+        if (u.muzzleFlashTimer > 0) u.muzzleFlashTimer -= dt;
+        const tx = clamp(rf.anchorX + u.slotX, WORLD_MIN + 20, WORLD_MAX - 20);
+        const ty = clamp(rf.anchorY + u.slotY, WORLD_MIN + 20, WORLD_MAX - 20);
+        const udx = tx - u.x;
+        const udy = ty - u.y;
+        const uDist = Math.hypot(udx, udy);
+        if (uDist > 5) {
+          u.isMoving = true;
+          const spd = Math.min(uDist * 2.8, 76);
+          u.x += (udx / uDist) * spd * dt;
+          u.y += (udy / uDist) * spd * dt;
+          u.walkPhase += dt * 9;
+          resolveWorldCollision(u, 13);
+        } else {
+          u.isMoving = false;
+        }
+
+        u.fireTimer -= dt;
+        if (u.fireTimer <= 0) {
+          let nearest = null;
+          let minD = 440;
+          for (let j = 0; j < state.zombies.length; j++) {
+            const z = state.zombies[j];
+            const dz = Math.max(0, Math.hypot(z.x - u.x, z.y - u.y) - z.radius);
+            if (dz < minD) {
+              minD = dz;
+              nearest = z;
+            }
+          }
+          if (nearest) {
+            const ang = Math.atan2(nearest.y - u.y, nearest.x - u.x) + randRange(-0.08, 0.08);
+            u.aimAngle = ang;
+            u.muzzleFlashTimer = 0.045;
+            state.bullets.push({
+              x: u.x + Math.cos(ang) * 14,
+              y: u.y + Math.sin(ang) * 14,
+              prevX: u.x + Math.cos(ang) * 8,
+              prevY: u.y + Math.sin(ang) * 8,
+              vx: Math.cos(ang) * 850,
+              vy: Math.sin(ang) * 850,
+              damage: 20,
+              rangeLeft: 460,
+              radius: 3.6,
+              color: '#a3e635',
+              knockback: 50,
+              pierceLeft: 1,
+              isFlame: false,
+              isCannon: false,
+              hitIds: new Set(),
+            });
+            u.fireTimer = 0.18;
+          } else {
+            u.fireTimer = 0.1;
+          }
+        }
+      }
+    }
+  }
+
   // 망원경 시야 보간 (부드럽게 확장/축소)
   if (state.scopeTimer > 0) {
     state.scopeTimer = Math.max(0, state.scopeTimer - dt);
@@ -2685,7 +2954,7 @@ function update(dt) {
     c.reviveTimer -= dt;
     if (c.reviveTimer <= 0) {
       state.corpses.splice(i, 1);
-      if (state.zombies.length < 500) {
+      if (state.zombies.length < 700) {
         state.zombies.push({
           x: c.x,
           y: c.y,
@@ -2710,13 +2979,13 @@ function update(dt) {
     }
   }
 
-  // 5. Item Spawning & Pickup (아이템 더 자주 드랍)
+  // 5. Item Spawning & Pickup (아이템 빈도 소폭 완화)
   state.itemSpawnTimer -= dt;
   if (state.itemSpawnTimer <= 0) {
-    if (state.pickups.length < 9) {
+    if (state.pickups.length < 7) {
       spawnPickup(Math.random() < 0.65);
     }
-    state.itemSpawnTimer = randRange(2.4, 4.2);
+    state.itemSpawnTimer = randRange(3.6, 5.8);
   }
 
   for (let i = state.pickups.length - 1; i >= 0; i--) {
@@ -2783,17 +3052,17 @@ function update(dt) {
             prevY: gy,
             vx: Math.cos(ang) * 720,
             vy: Math.sin(ang) * 720,
-            damage: 7,
-            rangeLeft: 380,
-            radius: 3,
+            damage: 14,
+            rangeLeft: 400,
+            radius: 3.2,
             color: '#93c5fd',
-            knockback: 18,
+            knockback: 24,
             pierceLeft: 1,
             isFlame: false,
             isCannon: false,
             hitIds: new Set(),
           });
-          g.fireTimer = 0.85;
+          g.fireTimer = 0.52;
         } else {
           g.fireTimer = 0.2;
         }
@@ -2953,6 +3222,30 @@ function update(dt) {
           targetDist = ud;
           targetX = u.x;
           targetY = u.y;
+          targetIsPlayer = false;
+        }
+      }
+    }
+
+    for (let rIdx = 0; rIdx < state.reinforcements.length; rIdx++) {
+      const rf = state.reinforcements[rIdx];
+      for (let uIdx = 0; uIdx < rf.soldiers.length; uIdx++) {
+        const u = rf.soldiers[uIdx];
+        const ud = Math.hypot(u.x - z.x, u.y - z.y);
+        if (ud < targetDist) {
+          targetDist = ud;
+          targetX = u.x;
+          targetY = u.y;
+          targetIsPlayer = false;
+        }
+      }
+      for (let hIdx = 0; hIdx < rf.humvees.length; hIdx++) {
+        const h = rf.humvees[hIdx];
+        const hd = Math.hypot(h.x - z.x, h.y - z.y);
+        if (hd < targetDist) {
+          targetDist = hd;
+          targetX = h.x;
+          targetY = h.y;
           targetIsPlayer = false;
         }
       }
@@ -3152,6 +3445,47 @@ function update(dt) {
           sound.playHit();
           addFloatingText(u.x, u.y - 22, '🪖 특공대 전사!', '#f87171');
           units.splice(uIdx, 1);
+        }
+      }
+    }
+
+    // 호출된 지원군(특공대 8명 & 험비 2대) 피격 처리
+    for (let rIdx = 0; rIdx < state.reinforcements.length; rIdx++) {
+      const rf = state.reinforcements[rIdx];
+      for (let uIdx = rf.soldiers.length - 1; uIdx >= 0; uIdx--) {
+        const u = rf.soldiers[uIdx];
+        if (u.invulnTimer > 0) continue;
+        let hitUnit = Math.hypot(u.x - z.x, u.y - z.y) < z.radius + 13;
+        if (!hitUnit && z.bossVariant === 'serpent' && z.segments) {
+          for (let s = 0; s < z.segments.length; s++) {
+            const seg = z.segments[s];
+            if (Math.hypot(seg.x - u.x, seg.y - u.y) < seg.r + 13) {
+              hitUnit = true;
+              break;
+            }
+          }
+        }
+        if (hitUnit) {
+          if (state.decals.length < 180) {
+            state.decals.push({ x: u.x, y: u.y, radius: 15, alpha: 0.55 });
+          }
+          sound.playHit();
+          addFloatingText(u.x, u.y - 22, '🪖 지원군 전사!', '#f87171');
+          rf.soldiers.splice(uIdx, 1);
+        }
+      }
+      for (let hIdx = rf.humvees.length - 1; hIdx >= 0; hIdx--) {
+        const h = rf.humvees[hIdx];
+        if (h.invulnTimer > 0) continue;
+        if (Math.hypot(h.x - z.x, h.y - z.y) < z.radius + h.radius) {
+          const pushAng = Math.atan2(z.y - h.y, z.x - h.x);
+          damageZombie(i, 75, Math.cos(pushAng) * 220, Math.sin(pushAng) * 220);
+          h.hp -= z.damage * 0.48;
+          if (h.hp <= 0) {
+            explodeAt(h.x, h.y, 90, 120, false);
+            addFloatingText(h.x, h.y - 26, '💥 험비 파괴!', '#f97316');
+            rf.humvees.splice(hIdx, 1);
+          }
         }
       }
     }
@@ -3889,6 +4223,16 @@ function render() {
     }
   }
 
+  // Reinforcements (험비 2대 & 특공대 8명 스크럼)
+  for (const rf of state.reinforcements) {
+    for (const h of rf.humvees) {
+      drawHumvee(h, toScreenX(h.x), toScreenY(h.y));
+    }
+    for (const u of rf.soldiers) {
+      drawSpecOps(u, toScreenX(u.x), toScreenY(u.y));
+    }
+  }
+
   // Player / Vehicle
   drawPlayer(toScreenX(state.player.x), toScreenY(state.player.y));
 
@@ -3971,6 +4315,13 @@ function render() {
   for (const so of state.specOpsList) {
     if (so.phase === 'drop_in' || so.phase === 'drop_out' || so.phase === 'extract_in' || so.phase === 'extract_out') {
       drawChinook(toScreenX(so.heliX), toScreenY(so.heliY), so.heliAngle);
+    }
+  }
+  for (const rf of state.reinforcements) {
+    if (rf.phase === 'drop_in' || rf.phase === 'drop_out') {
+      for (const ch of rf.choppers) {
+        drawChinook(toScreenX(ch.x), toScreenY(ch.y), ch.angle);
+      }
     }
   }
 
@@ -4228,6 +4579,50 @@ function drawBarrel(br, sx, sy) {
   ctx.font = '11px sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('🔥', 0, -19);
+
+  ctx.restore();
+}
+
+function drawHumvee(h, sx, sy) {
+  const spr = getPixelSprite('humvee');
+  const rx = Math.round(sx);
+  const ry = Math.round(sy);
+  ctx.save();
+  ctx.translate(rx, ry);
+  ctx.imageSmoothingEnabled = false;
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.fillRect(-20, -10, 40, 26);
+
+  ctx.save();
+  ctx.rotate(h.moveAngle);
+  if (spr) {
+    const scale = 2.5;
+    const dw = spr.width * scale;
+    const dh = spr.height * scale;
+    ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
+  }
+  ctx.restore();
+
+  // 루프 기관총 포신
+  ctx.save();
+  ctx.rotate(h.aimAngle);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(4, -2, 18, 4);
+  if (h.muzzleFlashTimer > 0) {
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(22, -3, 6, 6);
+  }
+  ctx.restore();
+
+  // 험비 내구도 바
+  if (h.hp < h.maxHp) {
+    const bw = 34;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillRect(-bw / 2, -26, bw, 5);
+    ctx.fillStyle = '#84cc16';
+    ctx.fillRect(-bw / 2 + 1, -25, (bw - 2) * clamp(h.hp / h.maxHp, 0, 1), 3);
+  }
 
   ctx.restore();
 }

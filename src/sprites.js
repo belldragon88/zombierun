@@ -194,6 +194,14 @@ const SPRITE_PALETTES = {
     's': '#f5cba7', // 피부
     'g': '#cbd5e1', // 권총
   },
+  humvee: {
+    'a': '#4d7c0f', // 군용 올리브그린 장갑
+    'A': '#365314', // 어두운 장갑
+    'l': '#84cc16', // 라임 하이라이트
+    't': '#1e293b', // 타이어/범퍼
+    'i': '#38bdf8', // 방탄 유리
+    'm': '#94a3b8', // 루프 기관총
+  },
   icon: {
     'm': '#cbd5e1', // 밝은 금속
     'M': '#64748b', // 어두운 금속
@@ -700,6 +708,19 @@ const SPRITE_MAPS = {
     '.kVvhHHhvVk.',
     '..kVVVVVVk..',
     '...kkkkkk...',
+  ],
+  humvee: [
+    '..kkk........kkk..',
+    '.ktttkkkkkkkktttk.',
+    'kAAAAAAAAAAAAAAAAk',
+    'kAaaaaaiiiiaaaaaAk',
+    'kAaaaaiimmmiiaaaAk',
+    'kAaaaaammmmmaammkk',
+    'kAaaaaiimmmiiaaaAk',
+    'kAaaaaaiiiiaaaaaAk',
+    'kAAAAAAAAAAAAAAAAk',
+    '.ktttkkkkkkkktttk.',
+    '..kkk........kkk..',
   ],
   // === PIXEL ART ITEM ICONS (12x12 SQUARE) ===
   icon_shotgun: [
