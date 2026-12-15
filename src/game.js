@@ -1029,9 +1029,9 @@ function pickZombieType() {
 
 function spawnZombie() {
   const p = state.player;
-  // LV.1(18마리) -> LV.10(500마리), 맵 전체 최대 500마리 상한
+  // LV.1(45마리) -> LV.10(500마리), 맵 전체 최대 500마리 상한
   const MAX_MAP_ZOMBIES = 500;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(18 + state.difficultyRatio * 482));
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(45 + state.difficultyRatio * 455));
   if (state.zombies.length >= maxZombies) return;
 
   // 훨씬 넓은 반경에서 사방으로 리스폰 (시야 안개 밖 180~620px)
@@ -1039,7 +1039,7 @@ function spawnZombie() {
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
-  const batchCount = 1 + Math.floor(state.difficultyRatio * 4);
+  const batchCount = 2 + Math.floor(state.difficultyRatio * 3);
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
@@ -1068,7 +1068,7 @@ function spawnZombie() {
     }
     if (!valid) continue;
 
-    const hpMult = 0.82 + state.difficultyRatio * 0.68;
+    const hpMult = 0.42 + state.difficultyRatio * 0.68;
     const speedMult = 1 + state.difficultyRatio * 0.14;
 
     state.zombies.push({
@@ -2650,8 +2650,8 @@ function update(dt) {
     state.zombieSpawnTimer -= dt;
     if (state.zombieSpawnTimer <= 0) {
       spawnZombie();
-      // 초반에는 적정 속도로 시작해 난이도에 따라 점진적으로 가속: 0.88s -> 0.22s
-      const interval = 0.88 - state.difficultyRatio * 0.66;
+      // 초반부터 적당히 많이 나오고 난이도에 따라 점진적으로 가속: 0.56s -> 0.22s
+      const interval = 0.56 - state.difficultyRatio * 0.34;
       state.zombieSpawnTimer = Math.max(0.22, interval);
     }
   }
