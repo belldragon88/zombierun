@@ -3681,13 +3681,13 @@ function render() {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(wSpr, sx - 16, sy - 10, 32, 20);
       }
-      const aBadge = getPixelSprite('icon_ally');
+      const aBadge = getHiResItemIcon('ally');
       if (aBadge) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(aBadge, sx - 10, sy - 26, 20, 14);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(aBadge, sx - 9, sy - 27, 18, 18);
       }
     } else {
-      drawPixelItemIcon(it, sx, sy, 24);
+      drawPixelItemIcon(it, sx, sy, 32);
     }
     ctx.restore();
   }
@@ -4701,15 +4701,12 @@ function drawPlayer(sx, sy) {
   ctx.restore();
 }
 
-function drawPixelItemIcon(item, cx, cy, maxSize = 24) {
-  const key = item.kind === 'ally' ? 'icon_ally' : `icon_${item.sub}`;
-  const spr = getPixelSprite(key);
-  if (spr) {
-    ctx.imageSmoothingEnabled = false;
-    const scale = maxSize / Math.max(spr.width, spr.height);
-    const dw = Math.round(spr.width * scale);
-    const dh = Math.round(spr.height * scale);
-    ctx.drawImage(spr, Math.round(cx - dw / 2), Math.round(cy - dh / 2), dw, dh);
+function drawPixelItemIcon(item, cx, cy, maxSize = 32) {
+  const key = item.kind === 'ally' ? 'ally' : item.sub;
+  const hi = getHiResItemIcon(key);
+  if (hi) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(hi, Math.round(cx - maxSize / 2), Math.round(cy - maxSize / 2), maxSize, maxSize);
   } else {
     ctx.font = `${Math.round(maxSize * 0.78)}px sans-serif`;
     ctx.textAlign = 'center';
@@ -4739,7 +4736,7 @@ function drawItemIndicators(toScreenX, toScreenY, viewW, viewH) {
     ctx.fill();
     ctx.stroke();
 
-    drawPixelItemIcon(it, 0, 0, 18);
+    drawPixelItemIcon(it, 0, 0, 22);
 
     // Small direction tip
     ctx.rotate(angle);

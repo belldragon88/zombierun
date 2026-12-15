@@ -1202,3 +1202,437 @@ const CHARACTER_DEFS = {
     accent: '#f59e0b',
   },
 };
+
+// === HIGH-RESOLUTION (96x96) INTUITIVE ITEM ICON CACHE ===
+const hiResIconCache = new Map();
+
+function getHiResItemIcon(sub) {
+  if (hiResIconCache.has(sub)) return hiResIconCache.get(sub);
+
+  const S = 96;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const g = c.getContext('2d');
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+
+  const outline = (lw = 6) => {
+    g.strokeStyle = '#090d16';
+    g.lineWidth = lw;
+    g.stroke();
+  };
+
+  if (sub === 'shotgun' || sub === 'double_shotgun') {
+    g.save();
+    g.translate(48, 48);
+    g.rotate(-0.45);
+    // Wood stock
+    g.fillStyle = '#b45309';
+    g.beginPath();
+    g.moveTo(-36, 4);
+    g.lineTo(-14, -4);
+    g.lineTo(-12, 8);
+    g.lineTo(-34, 18);
+    g.closePath();
+    outline(7);
+    g.fill();
+    // Barrels
+    g.fillStyle = '#cbd5e1';
+    if (sub === 'double_shotgun') {
+      g.fillRect(-14, -10, 50, 7);
+      g.strokeRect(-14, -10, 50, 7);
+      g.fillRect(-14, -1, 50, 7);
+      g.strokeRect(-14, -1, 50, 7);
+    } else {
+      g.fillRect(-14, -7, 50, 9);
+      g.strokeRect(-14, -7, 50, 9);
+      // Pump grip
+      g.fillStyle = '#92400e';
+      g.fillRect(2, 2, 18, 7);
+      g.strokeRect(2, 2, 18, 7);
+    }
+    g.restore();
+    if (sub === 'double_shotgun') {
+      g.font = '900 24px sans-serif';
+      g.textAlign = 'right';
+      g.textBaseline = 'bottom';
+      g.strokeStyle = '#090d16';
+      g.lineWidth = 6;
+      g.strokeText('x2', 88, 90);
+      g.fillStyle = '#fb923c';
+      g.fillText('x2', 88, 90);
+    }
+  } else if (sub === 'gatling') {
+    g.save();
+    g.translate(48, 48);
+    g.rotate(-0.35);
+    // Ammo drum
+    g.fillStyle = '#ca8a04';
+    g.beginPath();
+    g.arc(-16, 12, 14, 0, Math.PI * 2);
+    outline(6);
+    g.fill();
+    // Body
+    g.fillStyle = '#334155';
+    g.fillRect(-28, -10, 28, 20);
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 5;
+    g.strokeRect(-28, -10, 28, 20);
+    // 3 visible rotating barrels
+    g.fillStyle = '#e2e8f0';
+    for (const by of [-8, -1, 6]) {
+      g.fillRect(0, by, 38, 5);
+      g.strokeRect(0, by, 38, 5);
+    }
+    g.fillStyle = '#facc15';
+    g.fillRect(24, -10, 6, 22);
+    g.restore();
+  } else if (sub === 'plasma') {
+    g.save();
+    g.translate(48, 48);
+    g.rotate(-0.35);
+    g.fillStyle = '#1e293b';
+    g.fillRect(-34, -8, 56, 18);
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 6;
+    g.strokeRect(-34, -8, 56, 18);
+    // Glowing plasma core
+    const grad = g.createRadialGradient(4, 0, 2, 4, 0, 18);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.5, '#38bdf8');
+    grad.addColorStop(1, '#0284c7');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(4, 0, 13, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#7dd3fc';
+    g.fillRect(20, -4, 18, 8);
+    g.restore();
+  } else if (sub === 'chain_lightning') {
+    g.fillStyle = '#c4b5fd';
+    g.beginPath();
+    g.moveTo(56, 10);
+    g.lineTo(26, 50);
+    g.lineTo(46, 50);
+    g.lineTo(36, 86);
+    g.lineTo(72, 42);
+    g.lineTo(52, 42);
+    g.closePath();
+    outline(8);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.moveTo(53, 18);
+    g.lineTo(34, 46);
+    g.lineTo(48, 46);
+    g.lineTo(42, 74);
+    g.lineTo(64, 45);
+    g.lineTo(50, 45);
+    g.closePath();
+    g.fill();
+  } else if (sub === 'flamethrower') {
+    // Red/orange fuel tank + nozzle + bright flame
+    g.fillStyle = '#ea580c';
+    g.fillRect(14, 34, 22, 36);
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 5;
+    g.strokeRect(14, 34, 22, 36);
+    g.fillStyle = '#94a3b8';
+    g.fillRect(34, 42, 28, 10);
+    g.strokeRect(34, 42, 28, 10);
+    // Flame
+    g.fillStyle = '#f97316';
+    g.beginPath();
+    g.moveTo(60, 46);
+    g.quadraticCurveTo(78, 16, 84, 36);
+    g.quadraticCurveTo(90, 56, 62, 58);
+    g.closePath();
+    outline(6);
+    g.fill();
+    g.fillStyle = '#fef08a';
+    g.beginPath();
+    g.arc(70, 44, 7, 0, Math.PI * 2);
+    g.fill();
+  } else if (sub === 'rocket') {
+    g.save();
+    g.translate(48, 48);
+    g.rotate(-0.6);
+    // Launcher tube
+    g.fillStyle = '#4d7c0f';
+    g.fillRect(-32, -8, 46, 16);
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 5;
+    g.strokeRect(-32, -8, 46, 16);
+    // Red warhead nose
+    g.fillStyle = '#ef4444';
+    g.beginPath();
+    g.moveTo(14, -12);
+    g.lineTo(40, 0);
+    g.lineTo(14, 12);
+    g.closePath();
+    outline(6);
+    g.fill();
+    g.restore();
+  } else if (sub === 'railgun') {
+    g.save();
+    g.translate(48, 48);
+    g.rotate(-0.35);
+    g.fillStyle = '#1e293b';
+    g.fillRect(-34, -10, 40, 20);
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 5;
+    g.strokeRect(-34, -10, 40, 20);
+    // Twin magnetic rails
+    g.fillStyle = '#38bdf8';
+    g.fillRect(6, -11, 34, 6);
+    g.fillRect(6, 5, 34, 6);
+    // Beam core
+    g.fillStyle = '#ffffff';
+    g.fillRect(8, -2.5, 34, 5);
+    g.restore();
+  } else if (sub === 'horse') {
+    // Clear side profile of horse head & mane
+    g.fillStyle = '#b45309';
+    g.beginPath();
+    g.moveTo(24, 78);
+    g.lineTo(28, 44);
+    g.lineTo(38, 22);
+    g.lineTo(46, 12);
+    g.lineTo(54, 24);
+    g.lineTo(76, 36);
+    g.lineTo(74, 48);
+    g.lineTo(54, 48);
+    g.lineTo(52, 78);
+    g.closePath();
+    outline(7);
+    g.fill();
+    g.fillStyle = '#fcd34d';
+    g.fillRect(26, 26, 8, 26);
+    g.fillStyle = '#090d16';
+    g.beginPath();
+    g.arc(54, 30, 3.5, 0, Math.PI * 2);
+    g.fill();
+  } else if (sub === 'car') {
+    // Clear front-3/4 or top-down sports car
+    g.fillStyle = '#2563eb';
+    g.beginPath();
+    g.roundRect(14, 30, 68, 36, 10);
+    outline(7);
+    g.fill();
+    g.fillStyle = '#93c5fd';
+    g.fillRect(28, 36, 36, 24);
+    g.fillStyle = '#facc15';
+    g.fillRect(74, 34, 6, 8);
+    g.fillRect(74, 54, 6, 8);
+    g.fillStyle = '#0f172a';
+    g.fillRect(20, 24, 14, 6);
+    g.fillRect(62, 24, 14, 6);
+    g.fillRect(20, 66, 14, 6);
+    g.fillRect(62, 66, 14, 6);
+  } else if (sub === 'tank') {
+    // Treads + green hull + turret + long cannon
+    g.fillStyle = '#1e293b';
+    g.fillRect(14, 22, 60, 12);
+    g.fillRect(14, 62, 60, 12);
+    g.fillStyle = '#4d7c0f';
+    g.fillRect(18, 28, 52, 40);
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 5;
+    g.strokeRect(18, 28, 52, 40);
+    g.fillStyle = '#84cc16';
+    g.beginPath();
+    g.arc(42, 48, 15, 0, Math.PI * 2);
+    outline(5);
+    g.fill();
+    g.fillStyle = '#cbd5e1';
+    g.fillRect(52, 43, 34, 10);
+    g.strokeRect(52, 43, 34, 10);
+  } else if (sub === 'drone' || sub === 'rocket_drone' || sub === 'lightning_drone') {
+    const accent = sub === 'rocket_drone' ? '#fb923c' : sub === 'lightning_drone' ? '#a78bfa' : '#38bdf8';
+    // X-frame arms
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 10;
+    g.beginPath();
+    g.moveTo(22, 22); g.lineTo(74, 74);
+    g.moveTo(74, 22); g.lineTo(22, 74);
+    g.stroke();
+    g.strokeStyle = '#94a3b8';
+    g.lineWidth = 5;
+    g.stroke();
+    // 4 spinning rotor rings
+    for (const [rx, ry] of [[22, 22], [74, 22], [22, 74], [74, 74]]) {
+      g.strokeStyle = accent;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(rx, ry, 11, 0, Math.PI * 2);
+      g.stroke();
+    }
+    // Center core
+    g.fillStyle = '#1e293b';
+    g.beginPath();
+    g.arc(48, 48, 15, 0, Math.PI * 2);
+    outline(5);
+    g.fill();
+    g.fillStyle = accent;
+    g.beginPath();
+    g.arc(48, 48, 7, 0, Math.PI * 2);
+    g.fill();
+  } else if (sub === 'scope') {
+    // Clear sniper scope / lens
+    g.save();
+    g.translate(48, 48);
+    g.rotate(-0.45);
+    g.fillStyle = '#334155';
+    g.fillRect(-34, -8, 44, 16);
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 5;
+    g.strokeRect(-34, -8, 44, 16);
+    g.fillStyle = '#1e293b';
+    g.fillRect(8, -14, 24, 28);
+    g.strokeRect(8, -14, 24, 28);
+    g.fillStyle = '#38bdf8';
+    g.beginPath();
+    g.arc(24, 0, 10, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.arc(26, -3, 3, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  } else if (sub === 'specops') {
+    // Green tactical military helmet + goggles
+    g.fillStyle = '#4d7c0f';
+    g.beginPath();
+    g.arc(48, 48, 26, Math.PI, 0);
+    g.lineTo(74, 62);
+    g.lineTo(22, 62);
+    g.closePath();
+    outline(7);
+    g.fill();
+    g.fillStyle = '#38bdf8';
+    g.fillRect(28, 46, 40, 13);
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 4;
+    g.strokeRect(28, 46, 40, 13);
+  } else if (sub === 'bomb') {
+    // Classic round black bomb + lit fuse
+    g.strokeStyle = '#d97706';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(54, 28);
+    g.quadraticCurveTo(64, 14, 76, 18);
+    g.stroke();
+    g.fillStyle = '#fde047';
+    g.beginPath();
+    g.arc(76, 18, 8, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#1e293b';
+    g.beginPath();
+    g.arc(46, 54, 26, 0, Math.PI * 2);
+    outline(7);
+    g.fill();
+    g.fillStyle = '#94a3b8';
+    g.beginPath();
+    g.arc(36, 44, 6, 0, Math.PI * 2);
+    g.fill();
+  } else if (sub === 'nuke') {
+    // Classic unmistakable Radiation Trefoil!
+    g.fillStyle = '#facc15';
+    g.beginPath();
+    g.arc(48, 48, 36, 0, Math.PI * 2);
+    outline(7);
+    g.fill();
+    g.fillStyle = '#090d16';
+    for (let i = 0; i < 3; i++) {
+      const a0 = -Math.PI / 2 + (i * Math.PI * 2) / 3 - 0.52;
+      const a1 = a0 + 1.04;
+      g.beginPath();
+      g.moveTo(48, 48);
+      g.arc(48, 48, 28, a0, a1);
+      g.closePath();
+      g.fill();
+    }
+    g.fillStyle = '#facc15';
+    g.beginPath();
+    g.arc(48, 48, 10, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#090d16';
+    g.beginPath();
+    g.arc(48, 48, 6, 0, Math.PI * 2);
+    g.fill();
+  } else if (sub === 'cooldown') {
+    // Crisp 6-pointed Snowflake
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 11;
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI) / 3;
+      g.beginPath();
+      g.moveTo(48 - Math.cos(a) * 30, 48 - Math.sin(a) * 30);
+      g.lineTo(48 + Math.cos(a) * 30, 48 + Math.sin(a) * 30);
+      g.stroke();
+    }
+    g.strokeStyle = '#67e8f9';
+    g.lineWidth = 6;
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI) / 3;
+      g.beginPath();
+      g.moveTo(48 - Math.cos(a) * 30, 48 - Math.sin(a) * 30);
+      g.lineTo(48 + Math.cos(a) * 30, 48 + Math.sin(a) * 30);
+      g.stroke();
+    }
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.arc(48, 48, 7, 0, Math.PI * 2);
+    g.fill();
+  } else if (sub === 'armor') {
+    // Clear blue Tactical Armor Vest
+    g.fillStyle = '#2563eb';
+    g.beginPath();
+    g.moveTo(24, 20);
+    g.lineTo(38, 20);
+    g.lineTo(42, 30);
+    g.lineTo(54, 30);
+    g.lineTo(58, 20);
+    g.lineTo(72, 20);
+    g.lineTo(76, 44);
+    g.lineTo(68, 48);
+    g.lineTo(68, 78);
+    g.lineTo(28, 78);
+    g.lineTo(28, 48);
+    g.lineTo(20, 44);
+    g.closePath();
+    outline(7);
+    g.fill();
+    g.fillStyle = '#93c5fd';
+    g.fillRect(36, 40, 24, 24);
+  } else if (sub === 'repair') {
+    // Crisp silver Wrench
+    g.save();
+    g.translate(48, 48);
+    g.rotate(-0.78);
+    g.fillStyle = '#cbd5e1';
+    g.fillRect(-7, -20, 14, 52);
+    g.strokeStyle = '#090d16';
+    g.lineWidth = 5;
+    g.strokeRect(-7, -20, 14, 52);
+    g.beginPath();
+    g.arc(0, -24, 15, 0.6, Math.PI * 2 - 0.6);
+    outline(5);
+    g.fill();
+    g.restore();
+  } else if (sub === 'ally') {
+    // First-Aid Cross badge
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.arc(48, 48, 30, 0, Math.PI * 2);
+    outline(6);
+    g.fill();
+    g.fillStyle = '#ef4444';
+    g.fillRect(40, 26, 16, 44);
+    g.fillRect(26, 40, 44, 16);
+  }
+
+  hiResIconCache.set(sub, c);
+  return c;
+}
