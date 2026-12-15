@@ -67,6 +67,19 @@ const SPRITE_PALETTES = {
     'f': '#0f172a',
     'e': '#ef4444',
   },
+  zombie_carrier: {
+    'p': '#a3e635', // 부풀어오른 포자 주머니
+    'P': '#4d7c0f', // 포자 음영
+    'o': '#fb923c', // 발광 주황 포자 핵
+    'z': '#65a30d', // 숙주 피부
+    'Z': '#365314', // 어두운 피부
+    'e': '#fde047', // 눈
+  },
+  zombie_mini: {
+    'z': '#bef264', // 작은 유충 피부
+    'Z': '#4d7c0f', // 음영
+    'e': '#ef4444', // 눈
+  },
   zombie_boss: {
     'm': '#991b1b', // 붉은 살점
     'M': '#450a0a', // 썩은 핏빛 음영
@@ -406,6 +419,54 @@ const SPRITE_MAPS = {
     '....kkaaaaaakk......',
     '......kkkkkk........',
     '....................',
+  ],
+  zombie_carrier_w0: [
+    '....kkkkkkkk....',
+    '..kkPPPPPPPPkk..',
+    '.kPPppoooopppPk.',
+    'kPPppoooooooppPk',
+    'kPppooPPPPoopppk',
+    'kPppooPPPPoozzek',
+    'kPppppppppppzzzk',
+    'kPppooPPPPoozzzk',
+    'kPppooPPPPoozzek',
+    'kPPppoooooooppPk',
+    '.kPPppoooopppPk.',
+    '..kkPPPPPPPPkk..',
+    '....kkkkkkkk....',
+    '................',
+  ],
+  zombie_carrier_w1: [
+    '...kkkkkkkkkk...',
+    '.kkPPPPPPPPPPkk.',
+    'kPPpppooooppppPk',
+    'kPpppooooooopppk',
+    'kPppooPPPPoozzek',
+    'kPppooPPPPoozzzk',
+    'kPppppppppppzzzk',
+    'kPppooPPPPoozzek',
+    'kPpppooooooopppk',
+    'kPPpppooooppppPk',
+    '.kkPPPPPPPPPPkk.',
+    '...kkkkkkkkkk...',
+    '................',
+    '................',
+  ],
+  zombie_mini_w0: [
+    '..kkkkkk..',
+    '.kZZZZzzk.',
+    'kZZzzzezzk',
+    'kZZzzzzzzk',
+    '.kZZzzezk.',
+    '..kkkkkk..',
+  ],
+  zombie_mini_w1: [
+    '..kkkkkk..',
+    '.kZZZZzzk.',
+    'kZZzzzezzk',
+    'kZZzzzzzzk',
+    '.kZZzzezk.',
+    '..kkkkkk..',
   ],
   zombie_boss: [
     '......kkkkkk............',

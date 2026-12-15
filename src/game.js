@@ -1014,26 +1014,31 @@ function explodeBarrel(index) {
 function pickZombieType() {
   const r = Math.random();
   const lv = state.level;
-  const bruteChance = clamp((lv - 3) * 0.032, 0, 0.2);
-  const runnerChance = clamp((lv - 1) * 0.05, 0.05, 0.34);
+  if (lv <= 3) return ZOMBIE_TYPES.normal;
+
+  const runnerChance = clamp(0.2 + (lv - 4) * 0.035, 0.2, 0.36);
+  const carrierChance = lv >= 6 ? clamp(0.14 + (lv - 6) * 0.025, 0.14, 0.24) : 0;
+  const bruteChance = lv >= 8 ? clamp(0.11 + (lv - 8) * 0.03, 0.11, 0.18) : 0;
+
   if (r < bruteChance) return ZOMBIE_TYPES.brute;
-  if (r < bruteChance + runnerChance) return ZOMBIE_TYPES.runner;
+  if (r < bruteChance + carrierChance) return ZOMBIE_TYPES.carrier;
+  if (r < bruteChance + carrierChance + runnerChance) return ZOMBIE_TYPES.runner;
   return ZOMBIE_TYPES.normal;
 }
 
 function spawnZombie() {
   const p = state.player;
-  // 시작 시에는 적은 수로 출발해 난이도에 따라 서서히 많아짐 (14 -> 200마리)
+  // LV.1(18마리) -> LV.10(1,000마리) 점진적 증가
   const MAX_MAP_ZOMBIES = 1000;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(14 + state.difficultyRatio * 186));
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(18 + state.difficultyRatio * 982));
   if (state.zombies.length >= maxZombies) return;
 
-  // 시야 안개 경계 바로 바깥에서 스폰 -> 모바일에서도 좀비가 늦지 않고 즉시 시야로 걸어나옴
-  const spawnDist = state.visionOuter + randRange(35, 110);
+  // 훨씬 넓은 반경에서 사방으로 리스폰 (시야 안개 밖 180~620px)
+  const spawnDist = state.visionOuter + randRange(180, 620);
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
-  const batchCount = 1 + Math.floor(state.difficultyRatio * 2.2);
+  const batchCount = 1 + Math.floor(state.difficultyRatio * 6);
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
@@ -1050,7 +1055,7 @@ function spawnZombie() {
       } else {
         angle = randRange(0, Math.PI * 2);
       }
-      const dist = attempt < 6 ? spawnDist : randRange(320, 620);
+      const dist = attempt < 6 ? spawnDist : randRange(520, 980);
       const candX = p.x + Math.cos(angle) * dist;
       const candY = p.y + Math.sin(angle) * dist;
       if (isPointWalkable(candX, candY, type.radius + 2)) {
@@ -1498,8 +1503,48 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false, canCorpse =
       return;
     }
 
+    // 숙주 좀비(Flood Carrier Form): 총을 맞아 터지면 아주 약한 작은 좀비 4~6마리 방출!
+    if (z.typeId === 'carrier' && canCorpse) {
+      const miniType = ZOMBIE_TYPES.mini;
+      const count = 4 + Math.floor(Math.random() * 3); // 4~6마리
+      state.rings.push({
+        x: z.x,
+        y: z.y,
+        radius: 6,
+        maxRadius: 56,
+        life: 0.28,
+        maxLife: 0.28,
+        color: '#a3e635',
+      });
+      for (let m = 0; m < count; m++) {
+        if (state.zombies.length >= 1000) break;
+        const ma = (Math.PI * 2 * m) / count + randRange(-0.25, 0.25);
+        const mx = clamp(z.x + Math.cos(ma) * 16, WORLD_MIN + 14, WORLD_MAX - 14);
+        const my = clamp(z.y + Math.sin(ma) * 16, WORLD_MIN + 14, WORLD_MAX - 14);
+        state.zombies.push({
+          x: mx,
+          y: my,
+          radius: miniType.radius,
+          hp: miniType.hp,
+          maxHp: miniType.hp,
+          speed: miniType.speed * randRange(0.9, 1.12),
+          damage: miniType.damage,
+          score: miniType.score,
+          color: miniType.color,
+          headColor: miniType.headColor,
+          typeId: 'mini',
+          wasRevived: true, // 미니 좀비는 시체 재부활 제외
+          hitFlash: 0,
+          vxKnock: Math.cos(ma) * 140,
+          vyKnock: Math.sin(ma) * 140,
+          wobble: Math.random() * Math.PI * 2,
+          slideSign: Math.random() < 0.5 ? 1 : -1,
+        });
+      }
+    }
+
     // 30% 확률로 시체가 남아 3초 뒤 매우 느린 좀비로 부활 (확인사살 가능)
-    if (canCorpse && !z.wasRevived && state.corpses.length < 120 && Math.random() < 0.30) {
+    if (canCorpse && !z.wasRevived && z.typeId !== 'carrier' && state.corpses.length < 120 && Math.random() < 0.30) {
       state.corpses.push({
         x: z.x,
         y: z.y,
@@ -2604,9 +2649,9 @@ function update(dt) {
     state.zombieSpawnTimer -= dt;
     if (state.zombieSpawnTimer <= 0) {
       spawnZombie();
-      // 초반에는 적게 나오고 난이도에 따라 서서히 빨라짐: 1.05s -> 0.37s
-      const interval = 1.05 - state.difficultyRatio * 0.68;
-      state.zombieSpawnTimer = Math.max(0.35, interval);
+      // 초반에는 적정 속도로 시작해 난이도에 따라 점진적으로 가속: 0.88s -> 0.16s
+      const interval = 0.88 - state.difficultyRatio * 0.72;
+      state.zombieSpawnTimer = Math.max(0.16, interval);
     }
   }
 
@@ -3062,8 +3107,8 @@ function update(dt) {
         }
       }
 
-      // 너무 멀어진 일반 좀비는 정리
-      if (playerDist > 1400) {
+      // 너무 멀어진 일반 좀비는 정리 (넓어진 스폰 반경에 맞춰 2000px로 확장)
+      if (playerDist > 2000) {
         state.zombies.splice(i, 1);
         continue;
       }
@@ -3679,15 +3724,16 @@ function render() {
       const wSpr = getPixelSprite('wounded');
       if (wSpr) {
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(wSpr, sx - 16, sy - 10, 32, 20);
+        ctx.drawImage(wSpr, sx - 18, sy - 12, 36, 22);
       }
-      const aBadge = getHiResItemIcon('ally');
-      if (aBadge) {
-        ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(aBadge, sx - 9, sy - 27, 18, 18);
-      }
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🆘', sx, sy - 16);
     } else {
-      drawPixelItemIcon(it, sx, sy, 32);
+      ctx.font = '20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(it.icon, sx, sy + 1);
     }
     ctx.restore();
   }
@@ -4505,7 +4551,11 @@ function drawZombie(z, sx, sy) {
   ctx.rotate(angle + Math.sin(z.wobble * 1.3) * 0.16);
 
   if (spr) {
-    const scale = z.typeId === 'brute' ? 2.85 : z.typeId === 'runner' ? 2.15 : 2.4;
+    let scale = 2.4;
+    if (z.typeId === 'brute') scale = 2.85;
+    else if (z.typeId === 'runner') scale = 2.15;
+    else if (z.typeId === 'carrier') scale = 2.85 * (1 + Math.sin(z.wobble * 1.6) * 0.08);
+    else if (z.typeId === 'mini') scale = 1.7;
     const dw = spr.width * scale;
     const dh = spr.height * scale;
     ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
@@ -4736,7 +4786,10 @@ function drawItemIndicators(toScreenX, toScreenY, viewW, viewH) {
     ctx.fill();
     ctx.stroke();
 
-    drawPixelItemIcon(it, 0, 0, 22);
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(it.icon, 0, 1);
 
     // Small direction tip
     ctx.rotate(angle);
