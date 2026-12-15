@@ -275,6 +275,7 @@ function createInitialState() {
     specOpsList: [],
     beams: [],
     barrels: [],
+    outposts: [],
     napalmZones: [],
     zombies: [],
     corpses: [],
@@ -858,6 +859,108 @@ function spawnInitialItems() {
   spawnPickup(true);
   spawnPickup(false);
   spawnInitialBarrels();
+  spawnInitialOutposts();
+}
+
+function spawnInitialOutposts() {
+  state.outposts = [];
+  const span = WORLD_MAX - WORLD_MIN; // 3200
+  const cell = span / 3;
+  for (let gy = 0; gy < 3; gy++) {
+    for (let gx = 0; gx < 3; gx++) {
+      const minX = WORLD_MIN + gx * cell + 140;
+      const maxX = WORLD_MIN + (gx + 1) * cell - 140;
+      const minY = WORLD_MIN + gy * cell + 140;
+      const maxY = WORLD_MIN + (gy + 1) * cell - 140;
+      let ox = (minX + maxX) * 0.5;
+      let oy = (minY + maxY) * 0.5;
+      for (let attempt = 0; attempt < 24; attempt++) {
+        const cx = randRange(minX, maxX);
+        const cy = randRange(minY, maxY);
+        if (Math.hypot(cx, cy) < 250) continue;
+        if (isPointWalkable(cx, cy, 50)) {
+          ox = cx;
+          oy = cy;
+          break;
+        }
+      }
+      const pos = findNearestWalkableSpot(ox, oy, 48, 0);
+      state.outposts.push({
+        x: pos.x,
+        y: pos.y,
+        radius: 42,
+        hp: 5000,
+        maxHp: 5000,
+        liberated: false,
+        hitFlash: 0,
+        slimePhase: Math.random() * Math.PI * 2,
+        gunners: [
+          { aimAngle: 0, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: -16, oy: -14 },
+          { aimAngle: 2.1, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: 16, oy: -14 },
+          { aimAngle: -1.5, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: 0, oy: 16 },
+        ],
+      });
+    }
+  }
+}
+
+function damageOutpost(op, amount) {
+  if (!op || op.liberated) return;
+  op.hp -= amount;
+  op.hitFlash = 0.08;
+  sound.playBulletImpact();
+  if (op.hp <= 0) {
+    op.hp = 0;
+    op.liberated = true;
+    state.score += 1200;
+    sound.playBossKill();
+    addShake(14, 0.35);
+    state.flashColor = '#4ade80';
+    state.flashAlpha = 0.25;
+    addFloatingText(op.x, op.y - 46, '💬 땡큐!', '#4ade80');
+    showToast('🏰 좀비 거점 점액질 제거! "땡큐!" 아이템 4개 드랍 & 탑 위 3인 엄호 개시!', 3.6);
+
+    for (let i = 0; i < 24; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = randRange(50, 220);
+      state.particles.push({
+        x: op.x,
+        y: op.y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        radius: randRange(3.5, 7),
+        color: i % 2 === 0 ? '#84cc16' : '#a855f7',
+        life: randRange(0.35, 0.75),
+        maxLife: 0.75,
+      });
+    }
+
+    // 무작위 아이템 4개 드랍 (건물 밖 이동 가능 공간으로)
+    const p = state.player;
+    for (let k = 0; k < 4; k++) {
+      const itemDef = pickWeightedItem();
+      const ang = (Math.PI * 2 * k) / 4 + randRange(-0.25, 0.25);
+      const ix = clamp(op.x + Math.cos(ang) * 64, WORLD_MIN + 26, WORLD_MAX - 26);
+      const iy = clamp(op.y + Math.sin(ang) * 64, WORLD_MIN + 26, WORLD_MAX - 26);
+      const dest = findNearestWalkableSpot(ix, iy, 22, Math.atan2(p.y - iy, p.x - ix));
+      const needsSlide = Math.hypot(dest.x - op.x, dest.y - op.y) > 2;
+      state.pickups.push({
+        x: op.x + Math.cos(ang) * 20,
+        y: op.y + Math.sin(ang) * 20,
+        slideTargetX: needsSlide ? dest.x : dest.x,
+        slideTargetY: needsSlide ? dest.y : dest.y,
+        radius: 20,
+        kind: itemDef.kind,
+        sub: itemDef.sub,
+        icon: itemDef.icon,
+        label: itemDef.label,
+        color: itemDef.color,
+        bobPhase: Math.random() * Math.PI * 2,
+        ttl: 20,
+        maxTtl: 20,
+      });
+    }
+  }
 }
 
 function spawnInitialBarrels() {
@@ -956,7 +1059,7 @@ function spawnZombie() {
     }
     if (!valid) continue;
 
-    const hpMult = 0.82 + state.difficultyRatio * 0.43;
+    const hpMult = 0.82 + state.difficultyRatio * 0.68;
     const speedMult = 1 + state.difficultyRatio * 0.14;
 
     state.zombies.push({
@@ -1261,6 +1364,13 @@ function explodeAt(x, y, radius, damage, isNuke = false) {
       }
     }
   }
+
+  for (let oIdx = 0; oIdx < state.outposts.length; oIdx++) {
+    const op = state.outposts[oIdx];
+    if (!op.liberated && Math.hypot(op.x - x, op.y - y) <= radius + op.radius) {
+      damageOutpost(op, isNuke ? 1200 : damage);
+    }
+  }
 }
 
 function startNukeCountdown() {
@@ -1469,6 +1579,23 @@ function firePlayerWeapon() {
     target = nearestBarrel;
   }
 
+  // 미해방 좀비화 거점이 사거리 내이고 초근접 좀비(115px 이내)가 없으면 거점 점액질을 타겟팅
+  let nearestOutpost = null;
+  let minOutpostDist = Math.min(w.range + 45, 340);
+  for (let i = 0; i < state.outposts.length; i++) {
+    const op = state.outposts[i];
+    if (op.liberated) continue;
+    const od = Math.max(0, Math.hypot(op.x - p.x, op.y - p.y) - op.radius);
+    if (od <= minOutpostDist) {
+      minOutpostDist = od;
+      nearestOutpost = op;
+    }
+  }
+  if (nearestOutpost && (!target || minDist > 115)) {
+    secondTarget = target;
+    target = nearestOutpost;
+  }
+
   // 초근접 생존 좀비(140px 이내)가 없으면 쓰러진 시체를 확인사살 타겟으로 인식
   if (!target || minDist > 140) {
     let nearestCorpse = null;
@@ -1567,6 +1694,9 @@ function firePlayerWeapon() {
         } else if (state.corpses.includes(target)) {
           bestType = 'corpse';
           bestIdx = state.corpses.indexOf(target);
+        } else if (state.outposts.includes(target)) {
+          bestType = 'outpost';
+          bestIdx = state.outposts.indexOf(target);
         }
       } else {
         for (let j = 0; j < state.zombies.length; j++) {
@@ -1611,6 +1741,8 @@ function firePlayerWeapon() {
         if (bestTarget.hp <= 0) explodeBarrel(bestIdx);
       } else if (bestType === 'corpse' && bestIdx >= 0) {
         damageCorpse(bestIdx, hopDmg);
+      } else if (bestType === 'outpost' && bestIdx >= 0) {
+        damageOutpost(bestTarget, hopDmg);
       }
 
       // 전기 스파크 파티클
@@ -1715,6 +1847,16 @@ function firePlayerWeapon() {
       const projY = sy + t * dy;
       if (Math.hypot(c.x - projX, c.y - projY) <= c.radius + 14) {
         damageCorpse(k, w.damage);
+      }
+    }
+    for (let k = 0; k < state.outposts.length; k++) {
+      const op = state.outposts[k];
+      if (op.liberated) continue;
+      const t = clamp(((op.x - sx) * dx + (op.y - sy) * dy) / lenSq, 0, 1);
+      const projX = sx + t * dx;
+      const projY = sy + t * dy;
+      if (Math.hypot(op.x - projX, op.y - projY) <= op.radius + 14) {
+        damageOutpost(op, w.damage);
       }
     }
 
@@ -1969,6 +2111,18 @@ function update(dt) {
 
   // 건물 및 강 지형 충돌 처리 (벽/강변 타고 부드럽게 이동)
   resolveWorldCollision(p, p.radius);
+  for (let oIdx = 0; oIdx < state.outposts.length; oIdx++) {
+    const op = state.outposts[oIdx];
+    const odx = p.x - op.x;
+    const ody = p.y - op.y;
+    const od = Math.hypot(odx, ody);
+    const minD = op.radius + p.radius;
+    if (od < minD) {
+      const ang = od > 0.01 ? Math.atan2(ody, odx) : 0;
+      p.x = op.x + Math.cos(ang) * minD;
+      p.y = op.y + Math.sin(ang) * minD;
+    }
+  }
 
   // 탈것 주행 타이어 자국 / 말 먼지 이펙트
   if (p.isMoving && p.vehicle) {
@@ -2428,6 +2582,58 @@ function update(dt) {
     }
   }
 
+  // 5.5 Outposts Update (해방된 거점 탑 위 3명의 미약한 권총 엄호 사격)
+  for (let oIdx = 0; oIdx < state.outposts.length; oIdx++) {
+    const op = state.outposts[oIdx];
+    if (op.hitFlash > 0) op.hitFlash -= dt;
+    if (!op.liberated) continue;
+
+    for (let gIdx = 0; gIdx < op.gunners.length; gIdx++) {
+      const g = op.gunners[gIdx];
+      if (g.muzzleFlash > 0) g.muzzleFlash -= dt;
+      g.fireTimer -= dt;
+      if (g.fireTimer <= 0) {
+        const gx = op.x + g.ox;
+        const gy = op.y + g.oy;
+        let nearest = null;
+        let minD = 360;
+        for (let j = 0; j < state.zombies.length; j++) {
+          const z = state.zombies[j];
+          const zd = Math.hypot(z.x - gx, z.y - gy);
+          if (zd < minD) {
+            minD = zd;
+            nearest = z;
+          }
+        }
+        if (nearest) {
+          const ang = Math.atan2(nearest.y - gy, nearest.x - gx);
+          g.aimAngle = ang;
+          g.muzzleFlash = 0.05;
+          state.bullets.push({
+            x: gx + Math.cos(ang) * 10,
+            y: gy + Math.sin(ang) * 10,
+            prevX: gx,
+            prevY: gy,
+            vx: Math.cos(ang) * 720,
+            vy: Math.sin(ang) * 720,
+            damage: 7,
+            rangeLeft: 380,
+            radius: 3,
+            color: '#93c5fd',
+            knockback: 18,
+            pierceLeft: 1,
+            isFlame: false,
+            isCannon: false,
+            hitIds: new Set(),
+          });
+          g.fireTimer = 0.85;
+        } else {
+          g.fireTimer = 0.2;
+        }
+      }
+    }
+  }
+
   // 6. Bullets
   for (let i = state.bullets.length - 1; i >= 0; i--) {
     const b = state.bullets[i];
@@ -2447,6 +2653,29 @@ function update(dt) {
         explodeAt(b.x, b.y, b.blastRadius, b.damage, false);
       }
       removeBullet = true;
+    }
+
+    if (!removeBullet) {
+      // 미해방 좀비화 거점 피격 체크
+      for (let k = 0; k < state.outposts.length; k++) {
+        const op = state.outposts[k];
+        if (op.liberated || b.hitIds.has(op)) continue;
+        if (Math.hypot(op.x - b.x, op.y - b.y) <= op.radius + b.radius) {
+          b.hitIds.add(op);
+          if (b.isCannon) {
+            explodeAt(b.x, b.y, b.blastRadius, b.damage, false);
+            removeBullet = true;
+            break;
+          } else {
+            damageOutpost(op, b.damage);
+            b.pierceLeft -= 1;
+            if (b.pierceLeft <= 0) {
+              removeBullet = true;
+              break;
+            }
+          }
+        }
+      }
     }
 
     if (!removeBullet) {
@@ -3240,6 +3469,14 @@ function render() {
     ctx.restore();
   }
 
+  // Outposts (좀비화 거점 / 해방 거점 9개)
+  for (const op of state.outposts) {
+    const sx = toScreenX(op.x);
+    const sy = toScreenY(op.y);
+    if (sx < -100 || sx > effW + 100 || sy < -100 || sy > effH + 100) continue;
+    drawOutpost(op, sx, sy);
+  }
+
   // Explosive Barrels (폭발성 드럼통)
   for (const br of state.barrels) {
     const sx = toScreenX(br.x);
@@ -3611,6 +3848,83 @@ function render() {
   }
 
   ctx.restore(); // end viewScale
+}
+
+function drawOutpost(op, sx, sy) {
+  const r = op.radius;
+  const flash = op.hitFlash > 0;
+  ctx.save();
+  ctx.translate(Math.round(sx), Math.round(sy));
+
+  // 건물 그림자
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  ctx.fillRect(-r + 6, -r + 8, r * 2, r * 2);
+
+  // 요새/타워 기단 & 외벽
+  ctx.fillStyle = flash ? '#ffffff' : (op.liberated ? '#334155' : '#27272a');
+  ctx.strokeStyle = op.liberated ? '#38bdf8' : '#4d7c0f';
+  ctx.lineWidth = 3;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  ctx.strokeRect(-r, -r, r * 2, r * 2);
+
+  // 옥상 플랫폼
+  ctx.fillStyle = flash ? '#e2e8f0' : (op.liberated ? '#1e293b' : '#18181b');
+  ctx.fillRect(-r + 8, -r + 8, (r - 8) * 2, (r - 8) * 2);
+
+  if (!op.liberated) {
+    // 좀비 점액질 (녹색/보라빛 맥동하는 점액 덩어리)
+    const pulse = 1 + Math.sin(state.elapsed * 4 + op.slimePhase) * 0.08;
+    ctx.fillStyle = flash ? '#fef08a' : 'rgba(101, 163, 13, 0.85)';
+    ctx.beginPath();
+    ctx.arc(-14, -12, 18 * pulse, 0, Math.PI * 2);
+    ctx.arc(16, -8, 16 * pulse, 0, Math.PI * 2);
+    ctx.arc(-6, 16, 19 * pulse, 0, Math.PI * 2);
+    ctx.arc(15, 14, 14 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = flash ? '#ffffff' : 'rgba(147, 51, 234, 0.72)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 14 * pulse, 0, Math.PI * 2);
+    ctx.arc(-20, 6, 9 * pulse, 0, Math.PI * 2);
+    ctx.arc(18, -18, 8 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 거점 체력바
+    const bw = 68;
+    const bh = 7;
+    const ratio = clamp(op.hp / op.maxHp, 0, 1);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillRect(-bw / 2, -r - 16, bw, bh);
+    ctx.fillStyle = '#84cc16';
+    ctx.fillRect(-bw / 2 + 1, -r - 15, (bw - 2) * ratio, bh - 2);
+  } else {
+    // 해방된 거점: 아군 깃발 마크 + 탑 위 3명의 권총 사수
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(-3, -3, 6, 6);
+
+    for (const g of op.gunners) {
+      ctx.save();
+      ctx.translate(g.ox, g.oy);
+      ctx.rotate(g.aimAngle);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(-6, -6, 12, 12);
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(1, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(5, -1.5, 8, 3);
+      if (g.muzzleFlash > 0) {
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(15, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  ctx.restore();
 }
 
 function drawBarrel(br, sx, sy) {
