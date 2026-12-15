@@ -862,8 +862,6 @@ function spawnPickup(nearEscape = false) {
 
 function spawnInitialItems() {
   spawnPickup(true);
-  spawnPickup(true);
-  spawnPickup(false);
   spawnInitialBarrels();
   spawnInitialOutposts();
 }
@@ -2978,13 +2976,13 @@ function update(dt) {
     }
   }
 
-  // 5. Item Spawning & Pickup (아이템 빈도 소폭 완화)
+  // 5. Item Spawning & Pickup (아이템 생성 대폭 축소)
   state.itemSpawnTimer -= dt;
   if (state.itemSpawnTimer <= 0) {
-    if (state.pickups.length < 7) {
+    if (state.pickups.length < 3) {
       spawnPickup(Math.random() < 0.65);
     }
-    state.itemSpawnTimer = randRange(3.6, 5.8);
+    state.itemSpawnTimer = randRange(8.5, 13.5);
   }
 
   for (let i = state.pickups.length - 1; i >= 0; i--) {

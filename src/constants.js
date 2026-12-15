@@ -276,7 +276,7 @@ const ZOMBIE_TYPES = {
     id: 'normal',
     radius: 15,
     hp: 38,
-    speed: 44,
+    speed: 32,
     damage: 12,
     score: 10,
     color: '#4ade80',
