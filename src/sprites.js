@@ -156,6 +156,31 @@ const SPRITE_PALETTES = {
     'Y': '#ca8a04', // 노랑 음영
     'm': '#cbd5e1', // 금속 테두리
   },
+  outpost_base: {
+    'w': '#64748b', // 외벽 밝은 콘크리트
+    'W': '#334155', // 외벽 어두운 콘크리트
+    'r': '#1e293b', // 옥상 바닥
+    'R': '#0f172a', // 옥상 음영
+    'b': '#94a3b8', // 흉벽(성곽) 밝음
+    'B': '#475569', // 흉벽 어두움
+    'c': '#38bdf8', // 아군 비콘 시안
+    'a': '#22c55e', // 아군 깃발/표식
+  },
+  outpost_slime: {
+    'l': '#84cc16', // 형광 독성 점액
+    'L': '#4d7c0f', // 진한 녹색 점액
+    'g': '#bef264', // 점액 하이라이트
+    'p': '#a855f7', // 보라 포자 낭종
+    'P': '#6b21a8', // 진한 보라 점액
+  },
+  outpost_defender: {
+    'h': '#1e40af', // 전술 헬멧
+    'H': '#3b82f6', // 헬멧 하이라이트
+    'v': '#15803d', // 군복 조끼
+    'V': '#22c55e', // 어깨 하이라이트
+    's': '#f5cba7', // 피부
+    'g': '#cbd5e1', // 권총
+  },
 };
 
 const SPRITE_MAPS = {
@@ -491,6 +516,68 @@ const SPRITE_MAPS = {
     'kRRRRRRRRRRk',
     '.kmmmmmmmmk.',
     '..kkkkkkkk..',
+  ],
+  outpost_base: [
+    'kkkk..kkkk..kkkk..kkkkkk',
+    'kbbk..kbbk..kbbk..kbbbbk',
+    'kBBkkkkBBkkkkBBkkkkBBBBk',
+    'kwwwwwwwwwwwwwwwwwwwwwwk',
+    'kwBBBBBBBBBBBBBBBBBBBBwk',
+    'kwBrrrrrrrrrrrrrrrrrrBwk',
+    'kwBrRRRRRRRRRRRRRRRRrBwk',
+    'kBBrRRrrrrrrrrrrrrRRrBBk',
+    'kBBrRrRRcRRRRRRcRRrRrBBk',
+    '.kwrRrRRccRRRRccRRrRrwk.',
+    '.kwrRrRRccccccccRRrRrwk.',
+    'kBBrRrRRccRRRRccRRrRrBBk',
+    'kBBrRrRRcRRRRRRcRRrRrBBk',
+    '.kwrRrRRRRRRRRRRRRrRrwk.',
+    '.kwrRRRRRRRRRRRRRRRRrwk.',
+    'kBBrRRRRRRaRRaRRRRRRRBBk',
+    'kBBrRRRRRRaaaaRRRRRRRBBk',
+    'kwBrrrrrrrrrrrrrrrrrrBwk',
+    'kwBBBBBBBBBBBBBBBBBBBBwk',
+    'kWWWWWWWWWWWWWWWWWWWWWWk',
+    'kWWkkWWkkWWkkWWkkWWkkWWk',
+    'kbbkkbbkkbbkkbbkkbbkkbbk',
+    'kBBkkBBkkBBkkBBkkBBkkBBk',
+    'kkkkkkkkkkkkkkkkkkkkkkkk',
+  ],
+  outpost_slime: [
+    '....kkk.......kkkk......',
+    '..kklllkk...kkPPPPkk....',
+    '.klglllllkkkPppPllllk...',
+    '.kllLLllllllPppPllgllk..',
+    'kllLPPPPPLlllllLLLLllk..',
+    'klLPpppppPLllllllLLlllk.',
+    '.kLLPpppPLlgglllllllllk.',
+    '.klllLPPLllllllllLPPPllk',
+    '..kllLLlllLLllllLPppPLlk',
+    '.kkllllllllLPPLllPppPLk.',
+    'klgllllLPPPLppPLLlllLLk.',
+    'kllllLLPppPLPPLllllllk..',
+    'kllLLLPPppPLlllllglllk..',
+    '.kllLllLPPLllllllLLllk..',
+    '..kllllLLllllLPPPLlllk..',
+    '.kllglllllLLPppppPLllk..',
+    'klllllllllLLPppppPLlk...',
+    'klLLLLlllllLLPppPLllk...',
+    '.kLLLLLlllllLLPPLllk....',
+    '..kkLLLLlllllllLLkk.....',
+    '....kkkkLLLLLLLkk.......',
+    '........kkkkkkk.........',
+    '........................',
+    '........................',
+  ],
+  outpost_defender: [
+    '...kkkkkk...',
+    '..kVVVVVVk..',
+    '.kVvhHHhvVk.',
+    '.kVvhHHhvggk',
+    '.kVvhHHhvggk',
+    '.kVvhHHhvVk.',
+    '..kVVVVVVk..',
+    '...kkkkkk...',
   ],
 };
 

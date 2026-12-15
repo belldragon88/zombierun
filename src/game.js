@@ -233,6 +233,7 @@ function createInitialState() {
 
     drone: {
       active: false,
+      type: 'basic', // 'basic' | 'rocket' | 'lightning'
       timer: 0,
       x: 0,
       y: 0,
@@ -275,6 +276,7 @@ function createInitialState() {
     specOpsList: [],
     beams: [],
     barrels: [],
+    barrelRespawns: [],
     outposts: [],
     napalmZones: [],
     zombies: [],
@@ -796,7 +798,9 @@ const PICKUP_POOL = [
   { kind: 'vehicle', sub: 'horse', weight: 16, icon: '🐎', label: '말', color: '#fbbf24' },
   { kind: 'vehicle', sub: 'car', weight: 14, icon: '🚗', label: '자동차', color: '#60a5fa' },
   { kind: 'vehicle', sub: 'tank', weight: 3, icon: '🛡️', label: '탱크', color: '#a3e635' },
-  { kind: 'support', sub: 'drone', weight: 15, icon: '🛸', label: '전투 드론', color: '#38bdf8' },
+  { kind: 'support', sub: 'drone', weight: 12, icon: '🛸', label: '전투 드론', color: '#38bdf8' },
+  { kind: 'support', sub: 'rocket_drone', weight: 10, icon: '🚀', label: '로켓 드론', color: '#fb923c' },
+  { kind: 'support', sub: 'lightning_drone', weight: 10, icon: '⚡', label: '라이트닝 드론', color: '#a78bfa' },
   { kind: 'support', sub: 'scope', weight: 15, icon: '🔭', label: '망원경', color: '#4ade80' },
   { kind: 'support', sub: 'specops', weight: 13, icon: '🚁', label: '특수부대', color: '#84cc16' },
   { kind: 'special', sub: 'bomb', weight: 14, icon: '💣', label: '폭탄', color: '#f87171' },
@@ -864,43 +868,39 @@ function spawnInitialItems() {
 
 function spawnInitialOutposts() {
   state.outposts = [];
-  const span = WORLD_MAX - WORLD_MIN; // 3200
-  const cell = span / 3;
-  for (let gy = 0; gy < 3; gy++) {
-    for (let gx = 0; gx < 3; gx++) {
-      const minX = WORLD_MIN + gx * cell + 140;
-      const maxX = WORLD_MIN + (gx + 1) * cell - 140;
-      const minY = WORLD_MIN + gy * cell + 140;
-      const maxY = WORLD_MIN + (gy + 1) * cell - 140;
-      let ox = (minX + maxX) * 0.5;
-      let oy = (minY + maxY) * 0.5;
-      for (let attempt = 0; attempt < 24; attempt++) {
-        const cx = randRange(minX, maxX);
-        const cy = randRange(minY, maxY);
-        if (Math.hypot(cx, cy) < 250) continue;
-        if (isPointWalkable(cx, cy, 50)) {
-          ox = cx;
-          oy = cy;
-          break;
-        }
-      }
-      const pos = findNearestWalkableSpot(ox, oy, 48, 0);
-      state.outposts.push({
-        x: pos.x,
-        y: pos.y,
-        radius: 42,
-        hp: 5000,
-        maxHp: 5000,
-        liberated: false,
-        hitFlash: 0,
-        slimePhase: Math.random() * Math.PI * 2,
-        gunners: [
-          { aimAngle: 0, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: -16, oy: -14 },
-          { aimAngle: 2.1, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: 16, oy: -14 },
-          { aimAngle: -1.5, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: 0, oy: 16 },
-        ],
-      });
+  for (let idx = 0; idx < 9; idx++) {
+    let placed = null;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const cx = randRange(WORLD_MIN + 150, WORLD_MAX - 150);
+      const cy = randRange(WORLD_MIN + 150, WORLD_MAX - 150);
+      if (Math.hypot(cx, cy) < 250) continue;
+      if (!isPointWalkable(cx, cy, 50)) continue;
+      const minGap = attempt < 40 ? 520 : 380;
+      const tooClose = state.outposts.some((o) => Math.hypot(o.x - cx, o.y - cy) < minGap);
+      if (tooClose) continue;
+      placed = { x: cx, y: cy };
+      break;
     }
+    if (!placed) {
+      const rx = randRange(WORLD_MIN + 180, WORLD_MAX - 180);
+      const ry = randRange(WORLD_MIN + 180, WORLD_MAX - 180);
+      placed = findNearestWalkableSpot(rx, ry, 48, 0);
+    }
+    state.outposts.push({
+      x: placed.x,
+      y: placed.y,
+      radius: 42,
+      hp: 5000,
+      maxHp: 5000,
+      liberated: false,
+      hitFlash: 0,
+      slimePhase: Math.random() * Math.PI * 2,
+      gunners: [
+        { aimAngle: 0, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: -16, oy: -14 },
+        { aimAngle: 2.1, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: 16, oy: -14 },
+        { aimAngle: -1.5, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: 0, oy: 16 },
+      ],
+    });
   }
 }
 
@@ -993,6 +993,8 @@ function explodeBarrel(index) {
   const bx = br.x;
   const by = br.y;
   state.barrels.splice(index, 1);
+  // 파괴된 드럼통은 3분(180초) 뒤 랜덤 위치에 다시 재생성
+  state.barrelRespawns.push({ timer: 180 });
 
   explodeAt(bx, by, 125, 145, false);
   state.napalmZones.push({
@@ -1020,9 +1022,9 @@ function pickZombieType() {
 
 function spawnZombie() {
   const p = state.player;
-  // 좀비 출현수 고정 (레벨과 무관하게 일정한 출현 유지, 맵 최대 1,000마리 상한)
+  // 시작 시에는 적은 수로 출발해 난이도에 따라 서서히 많아짐 (14 -> 200마리)
   const MAX_MAP_ZOMBIES = 1000;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, 220);
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(14 + state.difficultyRatio * 186));
   if (state.zombies.length >= maxZombies) return;
 
   // 시야 안개 경계 바로 바깥에서 스폰 -> 모바일에서도 좀비가 늦지 않고 즉시 시야로 걸어나옴
@@ -1030,7 +1032,7 @@ function spawnZombie() {
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
-  const batchCount = 3;
+  const batchCount = 1 + Math.floor(state.difficultyRatio * 2.2);
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
@@ -1965,16 +1967,20 @@ function collectPickup(item) {
     addFloatingText(p.x, p.y - 26, `${v.icon} ${v.name}!`, item.color);
   } else if (item.kind === 'support') {
     sound.playPickup('weapon');
-    if (item.sub === 'drone') {
+    if (item.sub === 'drone' || item.sub === 'rocket_drone' || item.sub === 'lightning_drone') {
       if (!state.drone.active) {
         state.drone.x = p.x + 36;
         state.drone.y = p.y - 36;
       }
+      const dtype = item.sub === 'rocket_drone' ? 'rocket' : item.sub === 'lightning_drone' ? 'lightning' : 'basic';
       state.drone.active = true;
+      state.drone.type = dtype;
       state.drone.timer = DRONE_DURATION;
       state.drone.fireTimer = 0.1;
-      showToast(`🛸 전투 드론 출격! (${DRONE_DURATION}초간 함께 싸웁니다)`);
-      addFloatingText(p.x, p.y - 26, '🛸 DRONE ONLINE!', '#38bdf8');
+      const dLabel = dtype === 'rocket' ? '🚀 로켓 드론' : dtype === 'lightning' ? '⚡ 라이트닝 드론' : '🛸 전투 드론';
+      const dTag = dtype === 'rocket' ? '🚀 ROCKET DRONE!' : dtype === 'lightning' ? '⚡ LIGHTNING DRONE!' : '🛸 DRONE ONLINE!';
+      showToast(`${dLabel} 출격! (${DRONE_DURATION}초간 건물 무시 엄호 사격)`);
+      addFloatingText(p.x, p.y - 26, dTag, item.color);
     } else if (item.sub === 'scope') {
       state.scopeTimer = SCOPE_DURATION;
       showToast(`🔭 망원경 장착! (${SCOPE_DURATION}초간 시야 대폭 확장)`);
@@ -2224,25 +2230,114 @@ function update(dt) {
         if (nearest) {
           const ang = Math.atan2(nearest.y - d.y, nearest.x - d.x);
           d.aimAngle = ang;
-          state.bullets.push({
-            x: d.x + Math.cos(ang) * 10,
-            y: d.y + Math.sin(ang) * 10,
-            prevX: d.x,
-            prevY: d.y,
-            vx: Math.cos(ang) * 840,
-            vy: Math.sin(ang) * 840,
-            damage: 24,
-            rangeLeft: 380,
-            radius: 3.5,
-            color: '#22d3ee',
-            knockback: 55,
-            pierceLeft: 1,
-            isFlame: false,
-            isCannon: false,
-            hitIds: new Set(),
-          });
-          sound.playTone({ freq: 880, endFreq: 320, duration: 0.045, type: 'sine', gain: 0.03 });
-          d.fireTimer = 0.25;
+          if (d.type === 'rocket') {
+            state.bullets.push({
+              x: d.x + Math.cos(ang) * 10,
+              y: d.y + Math.sin(ang) * 10,
+              prevX: d.x,
+              prevY: d.y,
+              vx: Math.cos(ang) * 580,
+              vy: Math.sin(ang) * 580,
+              damage: 56,
+              rangeLeft: 420,
+              radius: 6.5,
+              color: '#fb923c',
+              knockback: 140,
+              pierceLeft: 1,
+              isFlame: false,
+              isCannon: true,
+              blastRadius: 72,
+              bypassBuildings: true,
+              hitIds: new Set(),
+            });
+            sound.playShoot('rocket');
+            d.fireTimer = 0.95;
+          } else if (d.type === 'lightning') {
+            // 라이트닝 드론: 플레이어 체인라이트닝보다 살짝 약한 4연쇄 전기 공격 (건물 무시)
+            const hitSet = new Set();
+            const arcNodes = [{ x: d.x, y: d.y }];
+            let curX = d.x;
+            let curY = d.y;
+            for (let hop = 0; hop < 4; hop++) {
+              let bestZ = null;
+              let bestIdx = -1;
+              let bestD = hop === 0 ? 360 : 140;
+              if (hop === 0) {
+                bestZ = nearest;
+                bestIdx = state.zombies.indexOf(nearest);
+              } else {
+                for (let j = 0; j < state.zombies.length; j++) {
+                  const z = state.zombies[j];
+                  if (hitSet.has(z)) continue;
+                  const dz = Math.hypot(z.x - curX, z.y - curY);
+                  if (dz <= bestD) {
+                    bestD = dz;
+                    bestZ = z;
+                    bestIdx = j;
+                  }
+                }
+              }
+              if (!bestZ || bestIdx < 0) break;
+              hitSet.add(bestZ);
+              arcNodes.push({ x: bestZ.x, y: bestZ.y });
+              const hopDmg = Math.max(26, 42 - hop * 4);
+              const zAng = Math.atan2(bestZ.y - curY, bestZ.x - curX);
+              damageZombie(bestIdx, hopDmg, Math.cos(zAng) * 35, Math.sin(zAng) * 35);
+              curX = bestZ.x;
+              curY = bestZ.y;
+            }
+            if (arcNodes.length >= 2) {
+              const jagged = [{ x: arcNodes[0].x, y: arcNodes[0].y }];
+              for (let n = 0; n < arcNodes.length - 1; n++) {
+                const ax = arcNodes[n].x;
+                const ay = arcNodes[n].y;
+                const bx = arcNodes[n + 1].x;
+                const by = arcNodes[n + 1].y;
+                const segLen = Math.hypot(bx - ax, by - ay) || 1;
+                const nx = -(by - ay) / segLen;
+                const ny = (bx - ax) / segLen;
+                for (let st = 1; st < 3; st++) {
+                  const frac = st / 3;
+                  const jitter = randRange(-10, 10);
+                  jagged.push({
+                    x: ax + (bx - ax) * frac + nx * jitter,
+                    y: ay + (by - ay) * frac + ny * jitter,
+                  });
+                }
+                jagged.push({ x: bx, y: by });
+              }
+              state.beams.push({
+                isLightning: true,
+                points: jagged,
+                color: '#a78bfa',
+                life: 0.18,
+                maxLife: 0.18,
+              });
+            }
+            sound.playTone({ freq: 1180, endFreq: 360, duration: 0.075, type: 'sawtooth', gain: 0.045 });
+            d.fireTimer = 0.68;
+          } else {
+            state.bullets.push({
+              x: d.x + Math.cos(ang) * 10,
+              y: d.y + Math.sin(ang) * 10,
+              prevX: d.x,
+              prevY: d.y,
+              vx: Math.cos(ang) * 840,
+              vy: Math.sin(ang) * 840,
+              damage: 24,
+              rangeLeft: 380,
+              radius: 3.5,
+              color: '#22d3ee',
+              knockback: 55,
+              pierceLeft: 1,
+              isFlame: false,
+              isCannon: false,
+              bypassBuildings: true,
+              hitIds: new Set(),
+            });
+            sound.playTone({ freq: 880, endFreq: 320, duration: 0.045, type: 'sine', gain: 0.03 });
+            d.fireTimer = 0.25;
+          }
         } else {
           d.fireTimer = 0.08;
         }
@@ -2502,8 +2597,27 @@ function update(dt) {
     state.zombieSpawnTimer -= dt;
     if (state.zombieSpawnTimer <= 0) {
       spawnZombie();
-      // 고정된 좀비 출현 템포
-      state.zombieSpawnTimer = 0.35;
+      // 초반에는 적게 나오고 난이도에 따라 서서히 빨라짐: 1.05s -> 0.37s
+      const interval = 1.05 - state.difficultyRatio * 0.68;
+      state.zombieSpawnTimer = Math.max(0.35, interval);
+    }
+  }
+
+  // 파괴된 드럼통 3분(180초) 후 랜덤 위치 재생성
+  for (let i = state.barrelRespawns.length - 1; i >= 0; i--) {
+    state.barrelRespawns[i].timer -= dt;
+    if (state.barrelRespawns[i].timer <= 0) {
+      state.barrelRespawns.splice(i, 1);
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const bx = randRange(WORLD_MIN + 80, WORLD_MAX - 80);
+        const by = randRange(WORLD_MIN + 80, WORLD_MAX - 80);
+        if (Math.hypot(bx - p.x, by - p.y) < 240) continue;
+        if (!isPointWalkable(bx, by, 22)) continue;
+        const tooClose = state.barrels.some((b) => Math.hypot(b.x - bx, b.y - by) < 260);
+        if (tooClose) continue;
+        state.barrels.push({ x: bx, y: by, radius: 15, hp: 45, maxHp: 45, hitFlash: 0 });
+        break;
+      }
     }
   }
 
@@ -2647,8 +2761,8 @@ function update(dt) {
 
     let removeBullet = b.rangeLeft <= 0;
 
-    // 건물 벽에 맞으면 소멸 (강 위로는 통과)
-    if (!removeBullet && isPointBlockedByBuilding(b.x, b.y)) {
+    // 건물 벽에 맞으면 소멸 (강 위로 및 드론 공격은 건물 통과!)
+    if (!removeBullet && !b.bypassBuildings && isPointBlockedByBuilding(b.x, b.y)) {
       if (b.isCannon) {
         explodeAt(b.x, b.y, b.blastRadius, b.damage, false);
       }
@@ -3308,6 +3422,14 @@ function updateHUD() {
 
   if (state.drone.active) {
     dronePill.classList.remove('hidden');
+    const droneIconEl = dronePill.querySelector('.radial-icon');
+    if (droneIconEl) {
+      droneIconEl.textContent =
+        state.drone.type === 'rocket' ? '🚀' : state.drone.type === 'lightning' ? '⚡' : '🛸';
+    }
+    const droneColor =
+      state.drone.type === 'rocket' ? '#fb923c' : state.drone.type === 'lightning' ? '#a78bfa' : '#38bdf8';
+    dronePill.style.setProperty('--ring-color', droneColor);
     hudDroneTimer.textContent = `${Math.ceil(state.drone.timer)}s`;
     dronePill.style.setProperty('--pct', clamp((state.drone.timer / DRONE_DURATION) * 100, 0, 100));
   } else {
@@ -3855,70 +3977,53 @@ function drawOutpost(op, sx, sy) {
   const flash = op.hitFlash > 0;
   ctx.save();
   ctx.translate(Math.round(sx), Math.round(sy));
+  ctx.imageSmoothingEnabled = false;
 
   // 건물 그림자
   ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
   ctx.fillRect(-r + 6, -r + 8, r * 2, r * 2);
 
-  // 요새/타워 기단 & 외벽
-  ctx.fillStyle = flash ? '#ffffff' : (op.liberated ? '#334155' : '#27272a');
-  ctx.strokeStyle = op.liberated ? '#38bdf8' : '#4d7c0f';
-  ctx.lineWidth = 3;
-  ctx.fillRect(-r, -r, r * 2, r * 2);
-  ctx.strokeRect(-r, -r, r * 2, r * 2);
-
-  // 옥상 플랫폼
-  ctx.fillStyle = flash ? '#e2e8f0' : (op.liberated ? '#1e293b' : '#18181b');
-  ctx.fillRect(-r + 8, -r + 8, (r - 8) * 2, (r - 8) * 2);
+  // 픽셀아트 거점 타워
+  const baseSpr = getPixelSprite('outpost_base', flash);
+  if (baseSpr) {
+    const dw = 92;
+    const dh = 92;
+    ctx.drawImage(baseSpr, -dw / 2, -dh / 2, dw, dh);
+  }
 
   if (!op.liberated) {
-    // 좀비 점액질 (녹색/보라빛 맥동하는 점액 덩어리)
-    const pulse = 1 + Math.sin(state.elapsed * 4 + op.slimePhase) * 0.08;
-    ctx.fillStyle = flash ? '#fef08a' : 'rgba(101, 163, 13, 0.85)';
-    ctx.beginPath();
-    ctx.arc(-14, -12, 18 * pulse, 0, Math.PI * 2);
-    ctx.arc(16, -8, 16 * pulse, 0, Math.PI * 2);
-    ctx.arc(-6, 16, 19 * pulse, 0, Math.PI * 2);
-    ctx.arc(15, 14, 14 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = flash ? '#ffffff' : 'rgba(147, 51, 234, 0.72)';
-    ctx.beginPath();
-    ctx.arc(0, 0, 14 * pulse, 0, Math.PI * 2);
-    ctx.arc(-20, 6, 9 * pulse, 0, Math.PI * 2);
-    ctx.arc(18, -18, 8 * pulse, 0, Math.PI * 2);
-    ctx.fill();
+    // 픽셀아트 좀비 점액질 오버레이
+    const slimeSpr = getPixelSprite('outpost_slime', flash);
+    if (slimeSpr) {
+      const pulse = 1 + Math.sin(state.elapsed * 4 + op.slimePhase) * 0.04;
+      const dw = Math.round(92 * pulse);
+      const dh = Math.round(92 * pulse);
+      ctx.drawImage(slimeSpr, -dw / 2, -dh / 2, dw, dh);
+    }
 
     // 거점 체력바
     const bw = 68;
     const bh = 7;
     const ratio = clamp(op.hp / op.maxHp, 0, 1);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
     ctx.fillRect(-bw / 2, -r - 16, bw, bh);
     ctx.fillStyle = '#84cc16';
     ctx.fillRect(-bw / 2 + 1, -r - 15, (bw - 2) * ratio, bh - 2);
   } else {
-    // 해방된 거점: 아군 깃발 마크 + 탑 위 3명의 권총 사수
-    ctx.fillStyle = '#22c55e';
-    ctx.fillRect(-3, -3, 6, 6);
-
+    // 해방된 거점 탑 위 3명의 픽셀아트 수비수
+    const defSpr = getPixelSprite('outpost_defender');
     for (const g of op.gunners) {
       ctx.save();
       ctx.translate(g.ox, g.oy);
       ctx.rotate(g.aimAngle);
-      ctx.fillStyle = '#1e3a8a';
-      ctx.fillRect(-6, -6, 12, 12);
-      ctx.fillStyle = '#fde68a';
-      ctx.beginPath();
-      ctx.arc(1, 0, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(5, -1.5, 8, 3);
+      if (defSpr) {
+        const dw = defSpr.width * 2;
+        const dh = defSpr.height * 2;
+        ctx.drawImage(defSpr, -dw / 2, -dh / 2, dw, dh);
+      }
       if (g.muzzleFlash > 0) {
         ctx.fillStyle = '#fef08a';
-        ctx.beginPath();
-        ctx.arc(15, 0, 4, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(11, -2, 5, 4);
       }
       ctx.restore();
     }
@@ -4131,6 +4236,14 @@ function drawDrone(sx, sy) {
   // Ground shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.fillRect(-8, 14 - hover, 16, 5);
+
+  if (d.type === 'rocket' || d.type === 'lightning') {
+    ctx.strokeStyle = d.type === 'rocket' ? 'rgba(251, 146, 60, 0.75)' : 'rgba(167, 139, 250, 0.75)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   ctx.rotate(d.aimAngle);
   if (spr) {
