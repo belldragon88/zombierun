@@ -805,7 +805,6 @@ const PICKUP_POOL = [
   { kind: 'support', sub: 'lightning_drone', weight: 10, icon: '⚡', label: '라이트닝 드론', color: '#a78bfa' },
   { kind: 'support', sub: 'scope', weight: 15, icon: '🔭', label: '망원경', color: '#4ade80' },
   { kind: 'support', sub: 'specops', weight: 13, icon: '🚁', label: '특수부대', color: '#84cc16' },
-  { kind: 'support', sub: 'reinforcements', weight: 9, icon: '🪖', label: '지원군 호출', color: '#a3e635' },
   { kind: 'special', sub: 'bomb', weight: 14, icon: '💣', label: '폭탄', color: '#f87171' },
   { kind: 'special', sub: 'nuke', weight: 6, icon: '☢️', label: '핵폭탄', color: '#fde047' },
   { kind: 'special', sub: 'cooldown', weight: 7, icon: '❄️', label: '난이도 다운', color: '#67e8f9' },
