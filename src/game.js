@@ -285,6 +285,7 @@ function createInitialState() {
     pickups: [],
     particles: [],
     rings: [],
+    nukeEffects: [],
     decals: [],
     casings: [],
     skidMarks: [],
@@ -1394,6 +1395,12 @@ function triggerNuke() {
   state.nukePeaceTimer = NUKE_PEACE_DURATION;
   state.flashColor = '#fef9c3';
   state.flashAlpha = 0.92;
+  state.nukeEffects.push({
+    x: p.x,
+    y: p.y,
+    life: 3.4,
+    maxLife: 3.4,
+  });
   explodeAt(p.x, p.y, 900, 99999, true);
   showToast('☢️ 핵폭탄 투하! 30초간 좀비가 나타나지 않습니다!', 3.8);
   addFloatingText(p.x, p.y - 34, '☢️ NUCLEAR STRIKE!', '#fde047');
@@ -3300,6 +3307,11 @@ function update(dt) {
     if (r.life <= 0) state.rings.splice(i, 1);
   }
 
+  for (let i = state.nukeEffects.length - 1; i >= 0; i--) {
+    state.nukeEffects[i].life -= dt;
+    if (state.nukeEffects[i].life <= 0) state.nukeEffects.splice(i, 1);
+  }
+
   for (let i = state.beams.length - 1; i >= 0; i--) {
     state.beams[i].life -= dt;
     if (state.beams[i].life <= 0) state.beams.splice(i, 1);
@@ -3667,16 +3679,15 @@ function render() {
       const wSpr = getPixelSprite('wounded');
       if (wSpr) {
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(wSpr, sx - 18, sy - 12, 36, 22);
+        ctx.drawImage(wSpr, sx - 16, sy - 10, 32, 20);
       }
-      ctx.font = 'bold 12px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('🆘', sx, sy - 16);
+      const aBadge = getPixelSprite('icon_ally');
+      if (aBadge) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(aBadge, sx - 10, sy - 26, 20, 14);
+      }
     } else {
-      ctx.font = '19px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(it.icon, sx, sy + 1);
+      drawPixelItemIcon(it, sx, sy, 24);
     }
     ctx.restore();
   }
@@ -3914,6 +3925,103 @@ function render() {
     if (so.phase === 'drop_in' || so.phase === 'drop_out' || so.phase === 'extract_in' || so.phase === 'extract_out') {
       drawChinook(toScreenX(so.heliX), toScreenY(so.heliY), so.heliAngle);
     }
+  }
+
+  // Falling Nuclear Missile (하늘에서 핵미사일 낙하 이펙트)
+  if (state.nukeCountdownTimer > 0 && state.nukeCountdownTimer <= 1.25) {
+    const prog = 1 - clamp(state.nukeCountdownTimer / 1.25, 0, 1);
+    const tx = Math.round(toScreenX(state.player.x));
+    const ty = Math.round(toScreenY(state.player.y));
+    const my = Math.round(ty - 520 * (1 - prog * prog));
+
+    ctx.save();
+    // 착탄 경고 타겟 링
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(tx, ty, Math.max(18, 110 * (1 - prog)), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 미사일 그림자
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.2 + prog * 0.45})`;
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, 12 + prog * 18, 6 + prog * 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 픽셀아트 핵미사일 낙하
+    const mSpr = getPixelSprite('nuke_missile');
+    if (mSpr) {
+      ctx.imageSmoothingEnabled = false;
+      const scale = 3.8;
+      const dw = mSpr.width * scale;
+      const dh = mSpr.height * scale;
+      ctx.drawImage(mSpr, Math.round(tx - dw / 2), Math.round(my - dh), dw, dh);
+    }
+    ctx.restore();
+  }
+
+  // Pixel-Art Nuclear Mushroom Cloud (픽셀아트 버섯구름 폭발 이펙트)
+  for (const nc of state.nukeEffects) {
+    const sx = Math.round(toScreenX(nc.x));
+    const sy = Math.round(toScreenY(nc.y));
+    const prog = 1 - nc.life / nc.maxLife;
+    const grow = Math.min(1, prog * 3.0);
+    const fade = clamp(nc.life / 1.1, 0, 1);
+    const ps = 10; // 청키한 픽셀 블록 크기
+
+    ctx.save();
+    ctx.globalAlpha = fade;
+
+    // 1) 지면 충격파 픽셀 링
+    const shockR = Math.round((prog * 340) / ps) * ps;
+    ctx.fillStyle = prog < 0.25 ? '#fef08a' : '#f97316';
+    for (let a = 0; a < 24; a++) {
+      const ang = (Math.PI * 2 * a) / 24;
+      const rx = Math.round((sx + Math.cos(ang) * shockR) / ps) * ps;
+      const ry = Math.round((sy + Math.sin(ang) * shockR * 0.55) / ps) * ps;
+      ctx.fillRect(rx - ps / 2, ry - ps / 2, ps, ps);
+    }
+
+    // 2) 기둥 (Stem)
+    const stemH = Math.round((130 * grow) / ps) * ps;
+    const stemW = 4 * ps;
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(sx - stemW / 2 - ps, sy - stemH, stemW + ps * 2, stemH);
+    ctx.fillStyle = '#ea580c';
+    ctx.fillRect(sx - stemW / 2, sy - stemH + ps, stemW, Math.max(ps, stemH - ps));
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(sx - ps, sy - stemH + ps * 2, ps * 2, Math.max(ps, stemH - ps * 2));
+
+    // 3) 지면 연기 밑둥
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(sx - 5 * ps, sy - 2 * ps, 10 * ps, 2 * ps);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(sx - 3 * ps, sy - ps, 6 * ps, ps);
+
+    // 4) 펑~ 하고 퍼지는 버섯 갓 (Mushroom Cap)
+    const capY = sy - stemH;
+    const capW = Math.round((90 + 130 * grow) / ps) * ps;
+    const capH = Math.round((50 + 60 * grow) / ps) * ps;
+    // 어두운 외곽 연기
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(sx - capW / 2, capY - capH * 0.55, capW, capH);
+    ctx.fillRect(sx - capW * 0.38, capY - capH * 0.8, capW * 0.76, capH * 0.35);
+    // 붉은/주황 화염 구름
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(sx - capW * 0.42, capY - capH * 0.45, capW * 0.84, capH * 0.72);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(sx - capW * 0.34, capY - capH * 0.62, capW * 0.68, capH * 0.65);
+    // 밝은 노랑/흰색 핵 섬광
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(sx - capW * 0.22, capY - capH * 0.48, capW * 0.44, capH * 0.42);
+    if (prog < 0.35) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx - capW * 0.14, capY - capH * 0.35, capW * 0.28, capH * 0.25);
+    }
+
+    ctx.restore();
   }
   for (const z of state.zombies) {
     if (!z.isBoss) continue;
@@ -4269,9 +4377,10 @@ function drawZombie(z, sx, sy) {
 
   if (z.isBoss) {
     if (z.bossVariant === 'serpent') {
-      // 3번 보스: 뱀처럼 구불구불 다가오는 거대 네크로 서펜트
+      // 3번 보스: 픽셀아트 네크로 서펜트 (뱀 좀비)
       ctx.restore();
       const segs = z.segments || [];
+      const segSpr = getPixelSprite('boss_serpent_seg', flash);
       for (let s = segs.length - 1; s >= 0; s--) {
         const seg = segs[s];
         const ssx = Math.round(sx + (seg.x - z.x));
@@ -4279,73 +4388,37 @@ function drawZombie(z, sx, sy) {
         const sr = seg.r;
         ctx.save();
         ctx.translate(ssx, ssy);
+        ctx.imageSmoothingEnabled = false;
         ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-        ctx.beginPath();
-        ctx.ellipse(0, sr * 0.35, sr * 0.9, sr * 0.55, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = flash ? '#ffffff' : s % 2 === 0 ? '#065f46' : '#047857';
-        ctx.strokeStyle = flash ? '#fef08a' : '#34d399';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(0, 0, sr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // 등뼈 가시
-        ctx.fillStyle = flash ? '#fef08a' : '#bef264';
-        ctx.beginPath();
-        ctx.arc(0, 0, sr * 0.36, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(-sr * 0.85, sr * 0.15, sr * 1.7, sr * 0.85);
+        if (segSpr) {
+          const prev = s > 0 ? segs[s - 1] : z;
+          ctx.rotate(Math.atan2(prev.y - seg.y, prev.x - seg.x));
+          const dw = sr * 2.15;
+          const dh = sr * 1.95;
+          ctx.drawImage(segSpr, -dw / 2, -dh / 2, dw, dh);
+        }
         ctx.restore();
       }
 
-      // 서펜트 머리
+      // 서펜트 픽셀아트 머리
       ctx.save();
       ctx.translate(Math.round(sx), Math.round(sy));
+      ctx.imageSmoothingEnabled = false;
       const headAngle = Math.atan2(state.player.y - z.y, state.player.x - z.x) + Math.sin(state.elapsed * 4.2 + z.slitherPhase) * 0.25;
       ctx.rotate(headAngle);
-      // 혀 날름거림
-      const tongueLen = 28 + Math.sin(state.elapsed * 16) * 14;
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(r * 0.78, 0);
-      ctx.lineTo(r * 0.78 + tongueLen, 0);
-      ctx.lineTo(r * 0.78 + tongueLen + 12, -10);
-      ctx.moveTo(r * 0.78 + tongueLen, 0);
-      ctx.lineTo(r * 0.78 + tongueLen + 12, 10);
-      ctx.stroke();
-
-      // 머리 외형
-      ctx.fillStyle = flash ? '#ffffff' : '#064e3b';
-      ctx.strokeStyle = flash ? '#fef08a' : '#4ade80';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, r * 1.05, r * 0.85, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // 송곳니 & 붉은 눈
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(r * 0.55, -r * 0.38, 22, 10);
-      ctx.fillRect(r * 0.55, r * 0.28, 22, 10);
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.arc(r * 0.25, -r * 0.36, 13, 0, Math.PI * 2);
-      ctx.arc(r * 0.25, r * 0.36, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(r * 0.28, -r * 0.36, 5, 0, Math.PI * 2);
-      ctx.arc(r * 0.28, r * 0.36, 5, 0, Math.PI * 2);
-      ctx.fill();
+      const headSpr = getPixelSprite('boss_serpent_head', flash);
+      if (headSpr) {
+        const dw = r * 2.45;
+        const dh = r * 2.05;
+        ctx.drawImage(headSpr, -dw / 2, -dh / 2, dw, dh);
+      }
       ctx.restore();
       return;
     }
 
     if (z.bossVariant === 'titan') {
-      // 2번 보스: 압도적인 거인 좀비 (TITAN GIANT)
+      // 2번 보스: 픽셀아트 거인 좀비 (TITAN GIANT)
       const pulse = 1 + Math.sin(state.elapsed * 5) * 0.06;
       const aura = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.38 * pulse);
       aura.addColorStop(0, 'rgba(239, 68, 68, 0.24)');
@@ -4360,43 +4433,23 @@ function drawZombie(z, sx, sy) {
       ctx.fillRect(-r * 0.95, r * 0.38, r * 1.9, r * 0.85);
 
       ctx.rotate(angle + Math.sin(z.wobble * 0.45) * 0.06);
-      const armSwing = Math.sin(z.wobble * 0.9) * 26;
+      const armSwing = Math.round(Math.sin(z.wobble * 0.9) * 24);
 
-      // 거대한 양팔과 주먹
-      ctx.fillStyle = flash ? '#ffffff' : '#3f6212';
-      ctx.strokeStyle = '#1a2e05';
-      ctx.lineWidth = 4;
-      ctx.fillRect(r * 0.15 + armSwing, -r * 1.05, r * 0.85, 44);
-      ctx.strokeRect(r * 0.15 + armSwing, -r * 1.05, r * 0.85, 44);
-      ctx.fillRect(r * 0.15 - armSwing, r * 0.62, r * 0.85, 44);
-      ctx.strokeRect(r * 0.15 - armSwing, r * 0.62, r * 0.85, 44);
-
-      // 강철 어깨 장갑
-      ctx.fillStyle = flash ? '#fef08a' : '#334155';
-      ctx.fillRect(-r * 0.45, -r * 0.95, r * 0.72, r * 0.42);
-      ctx.fillRect(-r * 0.45, r * 0.53, r * 0.72, r * 0.42);
-
-      // 거인 몸통
-      ctx.fillStyle = flash ? '#ffffff' : '#4d7c0f';
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 5;
-      ctx.fillRect(-r * 0.58, -r * 0.75, r * 1.16, r * 1.5);
-      ctx.strokeRect(-r * 0.58, -r * 0.75, r * 1.16, r * 1.5);
-
-      // 흉터 및 거인 머리
+      // 픽셀 거대 양팔과 주먹
+      ctx.fillStyle = flash ? '#ffffff' : '#365314';
+      ctx.fillRect(r * 0.1 + armSwing, -r * 1.02, r * 0.82, 40);
+      ctx.fillRect(r * 0.1 - armSwing, r * 0.62, r * 0.82, 40);
       ctx.fillStyle = flash ? '#fef08a' : '#65a30d';
-      ctx.beginPath();
-      ctx.arc(r * 0.12, 0, r * 0.48, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      ctx.fillRect(r * 0.72 + armSwing, -r * 1.0, 28, 36);
+      ctx.fillRect(r * 0.72 - armSwing, r * 0.64, 28, 36);
 
-      // 불타는 붉은 두 눈
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(r * 0.34, -22, 16, 12);
-      ctx.fillRect(r * 0.34, 10, 16, 12);
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(r * 0.4, -19, 6, 6);
-      ctx.fillRect(r * 0.4, 13, 6, 6);
+      const titanSpr = getPixelSprite('boss_titan', flash);
+      if (titanSpr) {
+        const scale = 14.5;
+        const dw = titanSpr.width * scale;
+        const dh = titanSpr.height * scale;
+        ctx.drawImage(titanSpr, -dw / 2, -dh / 2, dw, dh);
+      }
 
       ctx.restore();
       return;
@@ -4648,6 +4701,23 @@ function drawPlayer(sx, sy) {
   ctx.restore();
 }
 
+function drawPixelItemIcon(item, cx, cy, maxSize = 24) {
+  const key = item.kind === 'ally' ? 'icon_ally' : `icon_${item.sub}`;
+  const spr = getPixelSprite(key);
+  if (spr) {
+    ctx.imageSmoothingEnabled = false;
+    const scale = maxSize / Math.max(spr.width, spr.height);
+    const dw = Math.round(spr.width * scale);
+    const dh = Math.round(spr.height * scale);
+    ctx.drawImage(spr, Math.round(cx - dw / 2), Math.round(cy - dh / 2), dw, dh);
+  } else {
+    ctx.font = `${Math.round(maxSize * 0.78)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(item.icon, cx, cy + 1);
+  }
+}
+
 function drawItemIndicators(toScreenX, toScreenY, viewW, viewH) {
   const margin = 38;
   for (const it of state.pickups) {
@@ -4669,10 +4739,7 @@ function drawItemIndicators(toScreenX, toScreenY, viewW, viewH) {
     ctx.fill();
     ctx.stroke();
 
-    ctx.font = '14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(it.icon, 0, 1);
+    drawPixelItemIcon(it, 0, 0, 18);
 
     // Small direction tip
     ctx.rotate(angle);

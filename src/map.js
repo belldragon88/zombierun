@@ -779,22 +779,23 @@ function drawInfiniteMap(ctx, camX, camY, effW, effH, nukePeaceTimer, elapsed = 
 
         const roofTop = by - depth;
         if (currentMapTheme === 'snow') {
-          ctx.fillStyle = '#e2e8f0';
-          ctx.fillRect(bx, roofTop, bw, bh);
-          ctx.strokeStyle = '#94a3b8';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(bx + 1.5, roofTop + 1.5, bw - 3, bh - 3);
-          ctx.fillStyle = '#78350f';
-          ctx.fillRect(bx + 16, roofTop + 16, 14, 14);
+          const bSpr = getPixelSprite(`building_snow_${b.style % 2}`);
+          if (bSpr) {
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(bSpr, bx, roofTop, bw, bh);
+          } else {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(bx, roofTop, bw, bh);
+          }
         } else {
-          const roofColors = ['#2d3a4f', '#3a302d', '#27353e', '#333745'];
-          ctx.fillStyle = roofColors[b.style % 4];
-          ctx.fillRect(bx, roofTop, bw, bh);
-          ctx.strokeStyle = '#52627a';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(bx + 1.5, roofTop + 1.5, bw - 3, bh - 3);
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(bx + bw - 28, roofTop + bh - 28, 16, 16);
+          const bSpr = getPixelSprite(`building_city_${b.style % 4}`);
+          if (bSpr) {
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(bSpr, bx, roofTop, bw, bh);
+          } else {
+            ctx.fillStyle = '#2d3a4f';
+            ctx.fillRect(bx, roofTop, bw, bh);
+          }
         }
       } else if (tr) {
         const bx = Math.floor(tr.x - camX + effW / 2);
@@ -805,20 +806,13 @@ function drawInfiniteMap(ctx, camX, camY, effW, effH, nukePeaceTimer, elapsed = 
         ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
         ctx.fillRect(bx + 8, by + 8, bw, bh);
 
-        ctx.fillStyle = '#143318';
-        ctx.fillRect(bx, by, bw, bh);
-
-        const sub = [
-          [bx + 4, by + 4, bw * 0.52, bh * 0.52, '#166534', '#22c55e'],
-          [bx + bw * 0.44, by + 6, bw * 0.52, bh * 0.52, '#15803d', '#4ade80'],
-          [bx + 6, by + bh * 0.44, bw * 0.52, bh * 0.52, '#14532d', '#16a34a'],
-          [bx + bw * 0.42, by + bh * 0.42, bw * 0.52, bh * 0.52, '#166534', '#22c55e'],
-        ];
-        for (const [cx, cy, cw, ch, cDark, cLight] of sub) {
-          ctx.fillStyle = cDark;
-          ctx.fillRect(cx, cy, cw, ch);
-          ctx.fillStyle = cLight;
-          ctx.fillRect(cx + 6, cy + 6, cw - 16, ch - 16);
+        const tSpr = getPixelSprite('tree_jungle');
+        if (tSpr) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(tSpr, bx - 4, by - 4, bw + 8, bh + 8);
+        } else {
+          ctx.fillStyle = '#143318';
+          ctx.fillRect(bx, by, bw, bh);
         }
       }
     }

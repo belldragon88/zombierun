@@ -181,6 +181,67 @@ const SPRITE_PALETTES = {
     's': '#f5cba7', // 피부
     'g': '#cbd5e1', // 권총
   },
+  icon: {
+    'm': '#cbd5e1', // 밝은 금속
+    'M': '#64748b', // 어두운 금속
+    'd': '#334155', // 총몸/손잡이
+    'o': '#f97316', // 주황/화염
+    'O': '#9a3412', // 나무/어두운 주황
+    'c': '#38bdf8', // 시안/플라즈마/얼음
+    'C': '#0284c7', // 진시안
+    'p': '#a78bfa', // 보라/전기
+    'P': '#6d28d9', // 진보라
+    'l': '#84cc16', // 라임/군용
+    'L': '#3f6212', // 진녹색
+    'g': '#4ade80', // 초록/회복
+    'G': '#15803d', // 진초록
+    'a': '#92400e', // 갈색(말)
+    'A': '#78350f', // 진갈색
+  },
+  boss_titan: {
+    'z': '#65a30d', // 거인 피부
+    'Z': '#365314', // 거인 음영
+    'a': '#475569', // 강철 어깨장갑
+    'A': '#1e293b', // 장갑 어두움
+    'm': '#94a3b8', // 장갑 하이라이트
+    'x': '#991b1b', // 흉터/상처
+  },
+  boss_serpent: {
+    'z': '#059669', // 비늘 밝음
+    'Z': '#064e3b', // 비늘 어두움
+    'l': '#34d399', // 테두리/하이라이트
+    's': '#bef264', // 등뼈 가시
+    't': '#ef4444', // 혀/눈
+  },
+  building_city: {
+    'r': '#334155', // 옥상 1
+    'R': '#1e293b', // 옥상 어두움
+    't': '#475569', // 테두리/난간
+    'T': '#64748b', // 밝은 난간
+    'b': '#3b302d', // 적갈색 옥상
+    'B': '#29201e', // 적갈색 음영
+    'c': '#38bdf8', // 채광창/유리
+    'C': '#0284c7', // 진유리
+    'a': '#94a3b8', // 실외기/물탱크
+    'A': '#cbd5e1', // 밝은 금속
+    'y': '#facc15', // 헬기장 H / 표식
+  },
+  building_snow: {
+    'n': '#f1f5f9', // 눈 덮인 지붕
+    'N': '#cbd5e1', // 눈 음영
+    'i': '#93c5fd', // 얼음 하이라이트
+    't': '#78350f', // 목재/굴뚝
+    'T': '#451a03', // 목재 어두움
+    'a': '#475569', // 금속 환기구
+  },
+  tree_jungle: {
+    'l': '#22c55e', // 밝은 잎
+    'L': '#16a34a', // 중간 잎
+    'd': '#15803d', // 어두운 잎
+    'D': '#14532d', // 깊은 그림자 잎
+    't': '#78350f', // 나무 줄기
+    'f': '#facc15', // 열대 꽃/열매 포인트
+  },
 };
 
 const SPRITE_MAPS = {
@@ -579,6 +640,497 @@ const SPRITE_MAPS = {
     '..kVVVVVVk..',
     '...kkkkkk...',
   ],
+  // === PIXEL ART ITEM ICONS (12x12 SQUARE) ===
+  icon_shotgun: [
+    '............',
+    '............',
+    '.....kkkkkk.',
+    '...kkmmmmmmk',
+    '..kOOmmmmmmk',
+    '.kOOddddddd.',
+    'kOOk.kkOkk..',
+    'kOk...kkk...',
+    '.k..........',
+    '............',
+    '............',
+    '............',
+  ],
+  icon_double_shotgun: [
+    '............',
+    '....kkkkkkk.',
+    '..kkmmmmmmmk',
+    '.kOOmmmmmmmk',
+    'kOOddddddddk',
+    'kOOddddddddk',
+    'kOk..kkOkk..',
+    '.k....kkk...',
+    '............',
+    '............',
+    '............',
+    '............',
+  ],
+  icon_gatling: [
+    '............',
+    '............',
+    '....kkkkkk..',
+    '.kkkmmmmmmk.',
+    'kddmmmmmmmk.',
+    'kddMMMMMMMk.',
+    'kddmmmmmmmk.',
+    '.kkkddkkkk..',
+    '...kddk.....',
+    '...kkkk.....',
+    '............',
+    '............',
+  ],
+  icon_plasma: [
+    '............',
+    '............',
+    '..kkkkkkkk..',
+    '.kddccccddk.',
+    'kddccwwccddk',
+    'kddccwwccddk',
+    '.kddccccddk.',
+    '..kkddccddk.',
+    '...kdk.kkk..',
+    '....k.......',
+    '............',
+    '............',
+  ],
+  icon_chain_lightning: [
+    '.....kkk....',
+    '....kppk....',
+    '...kpppk....',
+    '..kppwpk....',
+    '.kppwppkkk..',
+    '.kkkpppwwk..',
+    '....kpppk...',
+    '...kpppk....',
+    '..kpppk.....',
+    '..kppk......',
+    '..kkk.......',
+    '............',
+  ],
+  icon_flamethrower: [
+    '......kk....',
+    '.....koOk...',
+    '....koorok..',
+    '.kkkkkork...',
+    'koOOokkkkk..',
+    'koOOodmmmmk.',
+    'koOOodddook.',
+    '.kkkkk..kk..',
+    '............',
+    '............',
+    '............',
+    '............',
+  ],
+  icon_rocket: [
+    '........kkk.',
+    '.......krwk.',
+    '......krrrk.',
+    '.....kLLLLk.',
+    '....kLLyyLk.',
+    '...kLLLLLk..',
+    '..kLLyyLk...',
+    '.kddLLLk....',
+    'koorrdk.....',
+    'koo.kk......',
+    '.k..........',
+    '............',
+  ],
+  icon_railgun: [
+    '............',
+    '............',
+    '............',
+    '.kkkkkkkkkk.',
+    'kddccccccwwk',
+    'kddccwwccwwk',
+    'kddccccccwwk',
+    '.kkddccddkk.',
+    '..kdk..kk...',
+    '............',
+    '............',
+    '............',
+  ],
+  icon_horse: [
+    '......kkk...',
+    '....kkaAAk..',
+    '...kaaaaaaK.',
+    '..kaaaaaaAYk',
+    '.kaaaaaaaAAk',
+    'kAaaaaaaaaAk',
+    'kAkaaaakaaak',
+    '.k.kaak.kaak',
+    '...kaak.kaak',
+    '...kkkk.kkkk',
+    '............',
+    '............',
+  ],
+  icon_car: [
+    '............',
+    '............',
+    '..kkkkkkkk..',
+    '.kbbbbbbbbk.',
+    'kBbbwccwbbBk',
+    'kBbbwccwbbBk',
+    'kbbbbbbbbbbk',
+    '.kddkkkkddk.',
+    '..kk....kk..',
+    '............',
+    '............',
+    '............',
+  ],
+  icon_tank: [
+    '............',
+    '....kkkkkk..',
+    '...kLLLLmmk.',
+    '.kkkLLLLmmk.',
+    'kLLLLLLLLLLk',
+    'kLLllllllLLk',
+    'kLLLLLLLLLLk',
+    'kddddddddddk',
+    '.kkkkkkkkkk.',
+    '............',
+    '............',
+    '............',
+  ],
+  icon_drone: [
+    '............',
+    'kcc......cck',
+    '.kck.kk.kck.',
+    '..kddddddk..',
+    '..kddccddk..',
+    '..kdcwwcdk..',
+    '..kddccddk..',
+    '..kddddddk..',
+    '.kck.kk.kck.',
+    'kcc......cck',
+    '............',
+    '............',
+  ],
+  icon_rocket_drone: [
+    '............',
+    'koo......ook',
+    '.kok.kk.kok.',
+    '..kddddddk..',
+    '..kddrrddk..',
+    '..kdrwwrdk..',
+    '..kddrrddk..',
+    '..kddddddk..',
+    '.kok.kk.kok.',
+    'koo......ook',
+    '............',
+    '............',
+  ],
+  icon_lightning_drone: [
+    '............',
+    'kpp......ppk',
+    '.kpk.kk.kpk.',
+    '..kddddddk..',
+    '..kddppddk..',
+    '..kdpwwpdk..',
+    '..kddppddk..',
+    '..kddddddk..',
+    '.kpk.kk.kpk.',
+    'kpp......ppk',
+    '............',
+    '............',
+  ],
+  icon_scope: [
+    '............',
+    '......kkkk..',
+    '....kkmmmmk.',
+    '..kkmmccccmk',
+    '.kddmmcwccmk',
+    'kdddmmccccmk',
+    '.kddmmmmmmk.',
+    '..kkkk.kdk..',
+    '......kdk...',
+    '.....kdk....',
+    '............',
+    '............',
+  ],
+  icon_specops: [
+    '............',
+    '.kk..kk..kk.',
+    'kmmkkLLkkmmk',
+    '..kLLLLLLk..',
+    '.kLLcLLcLLk.',
+    '.kLLLLLLLLk.',
+    '..kLLLLLLk..',
+    'kmmkkLLkkmmk',
+    '.kk..kk..kk.',
+    '............',
+    '............',
+    '............',
+  ],
+  icon_bomb: [
+    '.......koyk.',
+    '......koyk..',
+    '.....kok....',
+    '...kkdddkk..',
+    '..kddwwdddk.',
+    '.kddwdddddk.',
+    '.kddddddddk.',
+    '.kddddddddk.',
+    '..kddddddk..',
+    '...kkkkkk...',
+    '............',
+    '............',
+  ],
+  icon_nuke: [
+    '...kkkkkk...',
+    '..kyyyyyyk..',
+    '.kykkyykkyk.',
+    'kykkkyykkkyk',
+    'kyyykyykyyyk',
+    'kyyyykkyyyyk',
+    'kyyyykkyyyyk',
+    'kyyyyyyyyyyk',
+    '.kyykkkkyyk.',
+    '.kyykkkkyyk.',
+    '..kyyyyyyk..',
+    '...kkkkkk...',
+  ],
+  icon_cooldown: [
+    '.....kk.....',
+    '....kcck....',
+    '.kckkwwkkck.',
+    '..kcwccwck..',
+    'kccwccccwcck',
+    'kccwccccwcck',
+    '..kcwccwck..',
+    '.kckkwwkkck.',
+    '....kcck....',
+    '.....kk.....',
+    '............',
+    '............',
+  ],
+  icon_armor: [
+    '............',
+    '.kkk....kkk.',
+    'kBBbk..kbBBk',
+    'kBbbbbbbbbBk',
+    'kBbbccccbbBk',
+    'kBbbcwwcbbBk',
+    'kBbbccccbbBk',
+    'kBbbbbbbbbBk',
+    '.kBBBBBBBBk.',
+    '..kkkkkkkk..',
+    '............',
+    '............',
+  ],
+  icon_repair: [
+    '..kkk.......',
+    '.kmwmk......',
+    '.kmmmk......',
+    '..kkmmk.....',
+    '....kmmk....',
+    '.....kmmk...',
+    '......kmmk..',
+    '.......kmmk.',
+    '.......kmwk.',
+    '........kkk.',
+    '............',
+    '............',
+  ],
+  icon_ally: [
+    '............',
+    '..kkkkkkkk..',
+    '.kwwwwwwwwk.',
+    'kwwwrrrrwwwk',
+    'kwwwrrrrwwwk',
+    'kwrrrrrrrrwk',
+    'kwrrrrrrrrwk',
+    'kwwwrrrrwwwk',
+    'kwwwrrrrwwwk',
+    '.kwwwwwwwwk.',
+    '..kkkkkkkk..',
+    '............',
+  ],
+  nuke_missile: [
+    '....koyk....',
+    '...koyyok...',
+    '...koYYok...',
+    '..krrkkrrk..',
+    '..krkkkkrrk.',
+    '..kddddddk..',
+    '..kdyyyydk..',
+    '..kdykkyyk..',
+    '..kddddddk..',
+    '..kmmmmmmk..',
+    '..kmwmmwmk..',
+    '..kmmmmmmk..',
+    '..kmmmmmmk..',
+    '..kddddddk..',
+    '..krrddrrk..',
+    '...krrrrk...',
+    '...krrrrk...',
+    '....krrk....',
+    '....krrk....',
+    '.....kk.....',
+  ],
+  // === PIXEL ART BOSSES ===
+  boss_titan: [
+    '....kkkkkk........',
+    '..kkaammmmaak.....',
+    '.kaAAzzzzzzAAak...',
+    'kaAzzzzZZZZzzAak..',
+    'kaAzZZzzzzZZzAak..',
+    'kAAzZzzxxzzZzAAk..',
+    'kAAzzzzrrzzzzAAk..',
+    'kAAzzzrryrzzzAAk..',
+    'kAAzzzzrrzzzzAAk..',
+    'kAAzZzzxxzzZzAAk..',
+    'kaAzZZzzzzZZzAak..',
+    'kaAzzzzZZZZzzAak..',
+    '.kaAAzzzzzzAAak...',
+    '..kkaammmmaak.....',
+    '....kkkkkkkk......',
+  ],
+  boss_serpent_head: [
+    '..kkkkkkk.........',
+    '.kZZZZZZZkk.......',
+    'kZZzzzzzzzZkk.....',
+    'kZzsszzzzzttZkk...',
+    'kZzzwzzzzztttwwk..',
+    'kZzzzzzzzzzzzzzktt',
+    'kZzzzzzzzzzzzzzktt',
+    'kZzzwzzzzztttwwk..',
+    'kZzsszzzzzttZkk...',
+    'kZZzzzzzzzZkk.....',
+    '.kZZZZZZZkk.......',
+    '..kkkkkkk.........',
+  ],
+  boss_serpent_seg: [
+    '..kkkkkkkk..',
+    '.kllllllllk.',
+    'klZZZZZZZZlk',
+    'klZzzzzzzZlk',
+    'klZzsssszZlk',
+    'klZzsssszZlk',
+    'klZzzzzzzZlk',
+    'klZZZZZZZZlk',
+    '.kllllllllk.',
+    '..kkkkkkkk..',
+  ],
+  // === PIXEL ART BUILDINGS & JUNGLE TREES ===
+  building_city_0: [
+    'TTTTTTTTTTTTTTTTTTTT',
+    'TttttttttttttttttttT',
+    'TtRRRRRRRRRRRRRRRRtT',
+    'TtRrrrrrrrrrrrrrrRtT',
+    'TtRrAAArRRrrrAAArRtT',
+    'TtRrAaArRRrrrAaArRtT',
+    'TtRrAAArRRrrrAAArRtT',
+    'TtRrrrrrrrrrrrrrrRtT',
+    'TtRrrCCCrRRRrrrryRtT',
+    'TtRrrCcCrRRRrrryyRtT',
+    'TtRrrCCCrRRRrrrryRtT',
+    'TtRrrrrrrrrrrrrrrRtT',
+    'TtRRRRRRRRRRRRRRRRtT',
+    'TttttttttttttttttttT',
+    'RRRRRRRRRRRRRRRRRRRR',
+  ],
+  building_city_1: [
+    'TTTTTTTTTTTTTTTTTTTT',
+    'TbbbbbbbbbbbbbbbbbbT',
+    'TbBBBBBBBBBBBBBBBBbT',
+    'TbBbbbbbbbbbbbbbbBbT',
+    'TbBbyybbbbbbbbyybBbT',
+    'TbBbybRRRRRRRRbybBbT',
+    'TbBbbRrrrrrrrrRbbBbT',
+    'TbBbbRrAArrAArRbbBbT',
+    'TbBbbRrAArrAArRbbBbT',
+    'TbBbbRrrrrrrrrRbbBbT',
+    'TbBbybRRRRRRRRbybBbT',
+    'TbBbyybbbbbbbbyybBbT',
+    'TbBBBBBBBBBBBBBBBBbT',
+    'TttttttttttttttttttT',
+    'RRRRRRRRRRRRRRRRRRRR',
+  ],
+  building_city_2: [
+    'TTTTTTTTTTTTTTTTTTTT',
+    'TttttttttttttttttttT',
+    'TtRRRRRRRRRRRRRRRRtT',
+    'TtRrCCCCrrrrCCCCrRtT',
+    'TtRrCccCrrrrCccCrRtT',
+    'TtRrCCCCrrrrCCCCrRtT',
+    'TtRrrrrrrrrrrrrrrRtT',
+    'TtRrAAAArrrrrAAArRtT',
+    'TtRrAaAarrrrrAaArRtT',
+    'TtRrAAAArrrrrAAArRtT',
+    'TtRrrrrrrrrrrrrrrRtT',
+    'TtRRRRRRRRRRRRRRRRtT',
+    'TttttttttttttttttttT',
+    'RRRRRRRRRRRRRRRRRRRR',
+  ],
+  building_city_3: [
+    'TTTTTTTTTTTTTTTTTTTT',
+    'TttttttttttttttttttT',
+    'TtRrrrrrrrrrrrrrrRtT',
+    'TtRrrBBBBBBBBBBrrRtT',
+    'TtRrrBrrrrrrrrBrrRtT',
+    'TtRrrBrryyyyrrBrrRtT',
+    'TtRrrBrryrryrrBrrRtT',
+    'TtRrrBrryyyyrrBrrRtT',
+    'TtRrrBrryrryrrBrrRtT',
+    'TtRrrBrrrrrrrrBrrRtT',
+    'TtRrrBBBBBBBBBBrrRtT',
+    'TtRrrrrrrrrrrrrrrRtT',
+    'TttttttttttttttttttT',
+    'RRRRRRRRRRRRRRRRRRRR',
+  ],
+  building_snow_0: [
+    'nnnnnnnnnnnnnnnnnnnn',
+    'nNNNNNNNNNNNNNNNNNNn',
+    'nNnnnnnnnnnnnnnnnnNn',
+    'nNnniiinnnnnnnattNnN',
+    'nNnniinnnnnnnnaTTNnN',
+    'nNnnnnnnnnnnnnattNnN',
+    'nNnnnnNNNNNNNNnnnnNn',
+    'nNnnnNnnnnnnnnNnnnNn',
+    'nNnnnNnnniiinnNnnnNn',
+    'nNnnnNnnnnnnnnNnnnNn',
+    'nNnnnnNNNNNNNNnnnnNn',
+    'nNNNNNNNNNNNNNNNNNNn',
+    'NNNNNNNNNNNNNNNNNNNN',
+    'TTTTTTTTTTTTTTTTTTTT',
+  ],
+  building_snow_1: [
+    'nnnnnnnnnnnnnnnnnnnn',
+    'nNNNNNNNNNNNNNNNNNNn',
+    'nNnTTTTTTTTTTTTTTnNn',
+    'nNnTnnnnnnnnnnnnTnNn',
+    'nNnTniiinnnattnnTnNn',
+    'nNnTniinnnnaTTnnTnNn',
+    'nNnTnnnnnnnattonTnNn',
+    'nNnTnnnnnnnnnnnnTnNn',
+    'nNnTTTTTTTTTTTTTTnNn',
+    'nNnnnnnnnnnnnnnnnnNn',
+    'nNNNNNNNNNNNNNNNNNNn',
+    'NNNNNNNNNNNNNNNNNNNN',
+    'TTTTTTTTTTTTTTTTTTTT',
+  ],
+  tree_jungle: [
+    '....kkkk....kkkk....',
+    '..kkDDDDkkkkDDDDkk..',
+    '.kDDddddddddddddDDk.',
+    'kDDddLLLLLLLLLLddDDk',
+    'kDdLLllllllllllLLdDk',
+    'kDdLllfllllllfllLdDk',
+    'kDdLllllllllllllLdDk',
+    'kDdLLllDDDDDDllLLdDk',
+    'kDDddLDDttttDDLddDDk',
+    'kDdLLllDDDDDDllLLdDk',
+    'kDdLllllflllllllLdDk',
+    'kDdLLllllllllllLLdDk',
+    '.kDDddLLLLLLLLddDDk.',
+    '..kkDDDDddddDDDDkk..',
+    '....kkkkDDDDkkkk....',
+    '........kkkk........',
+  ],
 };
 
 const spriteCache = new Map();
@@ -596,6 +1148,14 @@ function getPixelSprite(key, flash = false) {
   const w = map[0].length;
   const palKey = key.startsWith('tank')
     ? 'tank'
+    : key.startsWith('icon_') || key === 'nuke_missile'
+    ? 'icon'
+    : key.startsWith('building_city')
+    ? 'building_city'
+    : key.startsWith('building_snow')
+    ? 'building_snow'
+    : key.startsWith('boss_serpent')
+    ? 'boss_serpent'
     : key.replace(/_w[01]$/, '');
   const palette = { ...SPRITE_PALETTES.common, ...(SPRITE_PALETTES[palKey] || {}) };
 
