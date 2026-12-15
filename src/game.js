@@ -1016,9 +1016,10 @@ function pickZombieType() {
   const lv = state.level;
   if (lv <= 3) return ZOMBIE_TYPES.normal;
 
-  const runnerChance = clamp(0.2 + (lv - 4) * 0.035, 0.2, 0.36);
-  const carrierChance = lv >= 6 ? clamp(0.14 + (lv - 6) * 0.025, 0.14, 0.24) : 0;
-  const bruteChance = lv >= 8 ? clamp(0.11 + (lv - 8) * 0.03, 0.11, 0.18) : 0;
+  // 비율 기준: 일반 50 : 러너 5 : 브루트 3 : 풍선(숙주) 2 (총 60)
+  const runnerChance = 5 / 60;
+  const carrierChance = lv >= 6 ? 2 / 60 : 0;
+  const bruteChance = lv >= 8 ? 3 / 60 : 0;
 
   if (r < bruteChance) return ZOMBIE_TYPES.brute;
   if (r < bruteChance + carrierChance) return ZOMBIE_TYPES.carrier;
@@ -1028,9 +1029,9 @@ function pickZombieType() {
 
 function spawnZombie() {
   const p = state.player;
-  // LV.1(18마리) -> LV.10(1,000마리) 점진적 증가
-  const MAX_MAP_ZOMBIES = 1000;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(18 + state.difficultyRatio * 982));
+  // LV.1(18마리) -> LV.10(500마리), 맵 전체 최대 500마리 상한
+  const MAX_MAP_ZOMBIES = 500;
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(18 + state.difficultyRatio * 482));
   if (state.zombies.length >= maxZombies) return;
 
   // 훨씬 넓은 반경에서 사방으로 리스폰 (시야 안개 밖 180~620px)
@@ -1038,7 +1039,7 @@ function spawnZombie() {
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
-  const batchCount = 1 + Math.floor(state.difficultyRatio * 6);
+  const batchCount = 1 + Math.floor(state.difficultyRatio * 4);
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
@@ -1517,7 +1518,7 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false, canCorpse =
         color: '#a3e635',
       });
       for (let m = 0; m < count; m++) {
-        if (state.zombies.length >= 1000) break;
+        if (state.zombies.length >= 500) break;
         const ma = (Math.PI * 2 * m) / count + randRange(-0.25, 0.25);
         const mx = clamp(z.x + Math.cos(ma) * 16, WORLD_MIN + 14, WORLD_MAX - 14);
         const my = clamp(z.y + Math.sin(ma) * 16, WORLD_MIN + 14, WORLD_MAX - 14);
@@ -2649,9 +2650,9 @@ function update(dt) {
     state.zombieSpawnTimer -= dt;
     if (state.zombieSpawnTimer <= 0) {
       spawnZombie();
-      // 초반에는 적정 속도로 시작해 난이도에 따라 점진적으로 가속: 0.88s -> 0.16s
-      const interval = 0.88 - state.difficultyRatio * 0.72;
-      state.zombieSpawnTimer = Math.max(0.16, interval);
+      // 초반에는 적정 속도로 시작해 난이도에 따라 점진적으로 가속: 0.88s -> 0.22s
+      const interval = 0.88 - state.difficultyRatio * 0.66;
+      state.zombieSpawnTimer = Math.max(0.22, interval);
     }
   }
 
@@ -2684,7 +2685,7 @@ function update(dt) {
     c.reviveTimer -= dt;
     if (c.reviveTimer <= 0) {
       state.corpses.splice(i, 1);
-      if (state.zombies.length < 1000) {
+      if (state.zombies.length < 500) {
         state.zombies.push({
           x: c.x,
           y: c.y,
