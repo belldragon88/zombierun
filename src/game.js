@@ -60,6 +60,8 @@ const gameoverQuoteEl = document.getElementById('gameover-quote');
 const killNormalEl = document.getElementById('kill-normal');
 const killRunnerEl = document.getElementById('kill-runner');
 const killBruteEl = document.getElementById('kill-brute');
+const killCarrierEl = document.getElementById('kill-carrier');
+const usedItemsListEl = document.getElementById('used-items-list');
 
 const GAMEOVER_QUOTES = [
   '“나는 생각한다, 고로 도망친다.” — 데카르트 (물리기 3초 전)',
@@ -89,8 +91,12 @@ const btnShare = document.getElementById('btn-share');
 const shareFeedback = document.getElementById('share-feedback');
 const btnRetry = document.getElementById('btn-retry');
 const btnHome = document.getElementById('btn-home');
+const btnHomePause = document.getElementById('btn-home-pause');
 const btnResume = document.getElementById('btn-resume');
 const btnRestartPause = document.getElementById('btn-restart-pause');
+const btnManual = document.getElementById('btn-manual');
+const manualScreen = document.getElementById('manual-screen');
+const btnCloseManual = document.getElementById('btn-close-manual');
 const btnMute = document.getElementById('btn-mute');
 const btnPause = document.getElementById('btn-pause');
 
@@ -202,10 +208,12 @@ initCharacterSelect();
 function createInitialState() {
   return {
     elapsed: 0,
+    dyingTimer: 0,
     difficultyTime: 0,
     score: 0,
     kills: 0,
-    killsByType: { normal: 0, runner: 0, brute: 0 },
+    killsByType: { normal: 0, runner: 0, brute: 0, carrier: 0 },
+    usedItems: [],
     level: 1,
     difficultyRatio: 0,
     camX: 0,
@@ -477,6 +485,20 @@ canvas.addEventListener('touchend', () => {
 btnStart.addEventListener('click', startGame);
 btnRetry.addEventListener('click', startGame);
 btnHome.addEventListener('click', goToStartScreen);
+if (btnHomePause) btnHomePause.addEventListener('click', goToStartScreen);
+if (btnManual && manualScreen) {
+  btnManual.addEventListener('click', () => {
+    sound.init();
+    sound.playUiClick();
+    manualScreen.classList.remove('hidden');
+  });
+}
+if (btnCloseManual && manualScreen) {
+  btnCloseManual.addEventListener('click', () => {
+    sound.playUiClick();
+    manualScreen.classList.add('hidden');
+  });
+}
 btnShare.addEventListener('click', shareRecord);
 btnResume.addEventListener('click', togglePause);
 btnRestartPause.addEventListener('click', startGame);
@@ -763,11 +785,37 @@ async function shareRecord() {
 }
 
 function triggerGameOver() {
-  gameState = 'gameover';
+  if (gameState === 'dying' || gameState === 'gameover') return;
+  gameState = 'dying';
+  state.dyingTimer = 0;
   sound.stopBgm();
   sound.playGameOver();
   hud.classList.add('hidden');
   statusHud.classList.add('hidden');
+  bossAlarmOverlay.classList.add('hidden');
+
+  const p = state.player;
+  if (state.decals.length < 180) {
+    state.decals.push({ x: p.x, y: p.y, radius: 24, alpha: 0.72 });
+  }
+  for (let k = 0; k < 18; k++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = randRange(55, 220);
+    state.particles.push({
+      x: p.x,
+      y: p.y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      radius: randRange(3, 6.5),
+      color: '#ef4444',
+      life: randRange(0.35, 0.8),
+      maxLife: 0.8,
+    });
+  }
+}
+
+function finalizeGameOver() {
+  gameState = 'gameover';
   gameoverScreen.classList.remove('hidden');
 
   finalTimeEl.textContent = formatTime(state.elapsed);
@@ -779,6 +827,23 @@ function triggerGameOver() {
   killNormalEl.textContent = state.killsByType.normal.toLocaleString();
   killRunnerEl.textContent = state.killsByType.runner.toLocaleString();
   killBruteEl.textContent = state.killsByType.brute.toLocaleString();
+  if (killCarrierEl) killCarrierEl.textContent = (state.killsByType.carrier || 0).toLocaleString();
+  if (usedItemsListEl) {
+    usedItemsListEl.innerHTML = '';
+    if (!state.usedItems || state.usedItems.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'used-items-empty';
+      empty.textContent = '이번 판에서 사용한 아이템이 없습니다.';
+      usedItemsListEl.appendChild(empty);
+    } else {
+      for (const ui of state.usedItems) {
+        const chip = document.createElement('span');
+        chip.className = 'used-item-chip';
+        chip.innerHTML = `<span>${ui.icon}</span><span>${ui.label}</span>${ui.count > 1 ? `<span class="item-cnt">x${ui.count}</span>` : ''}`;
+        usedItemsListEl.appendChild(chip);
+      }
+    }
+  }
   shareFeedback.classList.add('hidden');
 
   const { isNew } = saveBest(state.elapsed, state.score);
@@ -2099,6 +2164,14 @@ function fireTankCannon() {
 // Pickup Collection
 function collectPickup(item) {
   const p = state.player;
+  if (state.usedItems) {
+    const existing = state.usedItems.find((u) => u.sub === item.sub && u.kind === item.kind);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      state.usedItems.push({ kind: item.kind, sub: item.sub, icon: item.icon, label: item.label, count: 1 });
+    }
+  }
   if (item.kind === 'weapon') {
     const w = WEAPONS[item.sub];
     p.weapon = w;
@@ -4472,6 +4545,27 @@ function render() {
     ctx.restore();
   }
 
+  // Dying Cinematic: 1.5s 여운 후 2.5초간 GAME OVER 자막 + 페이드아웃
+  if (gameState === 'dying' && state.dyingTimer >= 1.5) {
+    const fadeProg = clamp((state.dyingTimer - 1.5) / 2.5, 0, 1);
+    ctx.save();
+    ctx.fillStyle = `rgba(5, 7, 12, ${fadeProg * 0.96})`;
+    ctx.fillRect(0, 0, effW, effH);
+
+    const textAlpha = clamp(fadeProg * 2.2, 0, 1) * (1 - Math.max(0, (fadeProg - 0.78) / 0.22) * 0.25);
+    const rise = (1 - clamp(fadeProg * 2.5, 0, 1)) * 24;
+    ctx.globalAlpha = textAlpha;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 54px Pretendard, sans-serif';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+    ctx.lineWidth = 8;
+    ctx.strokeText('GAME OVER', effW / 2, effH / 2 + rise);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillText('GAME OVER', effW / 2, effH / 2 + rise);
+    ctx.restore();
+  }
+
   ctx.restore(); // end viewScale
 }
 
@@ -5197,6 +5291,24 @@ function drawItemIndicators(toScreenX, toScreenY, viewW, viewH) {
   }
 }
 
+function updateDying(dt) {
+  state.dyingTimer += dt;
+  if (state.flashAlpha > 0) state.flashAlpha = Math.max(0, state.flashAlpha - dt * 1.4);
+  if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const pt = state.particles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.vx *= Math.pow(0.08, dt);
+    pt.vy *= Math.pow(0.08, dt);
+    pt.life -= dt;
+    if (pt.life <= 0) state.particles.splice(i, 1);
+  }
+  if (state.dyingTimer >= 4.0) {
+    finalizeGameOver();
+  }
+}
+
 function loop(now) {
   if (!lastFrameTime) lastFrameTime = now;
   const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
@@ -5204,6 +5316,8 @@ function loop(now) {
 
   if (gameState === 'playing') {
     update(dt);
+  } else if (gameState === 'dying') {
+    updateDying(dt);
   }
   render();
   requestAnimationFrame(loop);

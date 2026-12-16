@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZOMBIE RUN — Top-Down Arcade Survival</title>
-  <link rel="stylesheet" href="style.css?v=45" />
+  <link rel="stylesheet" href="style.css?v=48" />
 </head>
 <body>
   <div id="intro-overlay" class="intro-overlay">
@@ -137,8 +137,7 @@
         <div class="arcade-tag">TOP-DOWN ENDLESS SURVIVAL</div>
         <h1 class="game-title">ZOMBIE <span>RUN</span></h1>
         <p class="subtitle">
-          조작은 오직 <strong>이동 방향</strong>뿐! 도보 상태에서는 좀비에게 <strong>한 번만 물려도 즉사</strong>합니다.<br />
-          건물 골목과 강 위 다리를 활용해 좀비 떼를 따돌리고, 2분마다 등장하는 보스까지 처치해 보세요!
+          이동 방향만 조종해 사방에서 몰려오는 좀비 떼를 피해 최대한 오래 생존하세요!
         </p>
 
         <div class="char-select-section">
@@ -183,27 +182,55 @@
           </div>
         </div>
 
-        <div class="guide-grid">
-          <div class="guide-item">
-            <div class="guide-title">🎮 조작법</div>
-            <div class="guide-desc"><strong>WASD</strong> 또는 <strong>방향키</strong>로 이동만 하세요.<br />(모바일/터치는 화면 드래그 지원)</div>
+        <div class="best-record" id="start-best">🏆 최고 생존 기록: 00:00.0 (0점)</div>
+        <div class="start-actions">
+          <button id="btn-start" class="primary-btn">게임 시작 (ENTER / SPACE)</button>
+          <button id="btn-manual" type="button" class="secondary-btn">📖 플레이 방법 보기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manual Modal -->
+    <div id="manual-screen" class="overlay hidden">
+      <div class="modal-card manual-card">
+        <div class="arcade-tag">FIELD MANUAL</div>
+        <h2>플레이 방법 &amp; 게임 가이드</h2>
+        <div class="manual-sections">
+          <div class="manual-block">
+            <h3>🎮 조작 &amp; 생존 규칙</h3>
+            <ul>
+              <li><strong>이동만 조종</strong>: <code>WASD</code> / <code>방향키</code> (모바일은 화면 터치 드래그). 사격은 가장 가까운 적을 자동 조준합니다.</li>
+              <li><strong>맨몸 1방 즉사</strong>: 도보 상태에서 물릴 경우 즉시 게임 오버됩니다.</li>
+              <li><strong>방어 수단</strong>: 🦺 <strong>방탄 갑옷</strong>(최대 1개, 1회 방어) · 🤝 <strong>동료</strong>(최대 5명, 대신 희생) · <strong>탈것</strong>(30초 제한) — 방어 소진 시 <strong>3초 무적</strong>!</li>
+            </ul>
           </div>
-          <div class="guide-item">
-            <div class="guide-title">🔫 무기 &amp; 동료</div>
-            <div class="guide-desc">개틀링 · 더블배럴 · 플라즈마 · 로켓 · 레일건<br />부상자(🆘) 구출 시 권총 동료 합류!</div>
+          <div class="manual-block">
+            <h3>🗺️ 맵 &amp; 캐릭터</h3>
+            <ul>
+              <li><strong>맵 3종</strong>: 🏙️ 시티(건물·곡선 강·다리) / ❄️ 설원(미끄러운 얼음 호수) / 🌴 정글(울창한 숲 미로)</li>
+              <li><strong>캐릭터 3종</strong>: 택티컬 가이(기관총) / 스카우트 걸(쌍권총 2타겟) / 전투 고양이(권총·고속 이동)</li>
+            </ul>
           </div>
-          <div class="guide-item">
-            <div class="guide-title">🐎 탈것 &amp; 서포트</div>
-            <div class="guide-desc">말·차·탱크(30초 제한)<br />전투 드론 · 망원경(시야 확장)</div>
+          <div class="manual-block">
+            <h3>🔫 무기 · 탈것 · 서포트</h3>
+            <ul>
+              <li><strong>무기</strong>: 샷건 · 더블배럴 · 개틀링 · 화염방사기 · 로켓런처 · 레일건 · 플라즈마건 · 체인라이트닝건</li>
+              <li><strong>탈것(30초)</strong>: 🐎 말 · 🚗 자동차(충돌 분쇄) · 🛡️ 탱크(자동 주포 포격)</li>
+              <li><strong>서포트</strong>: 드론 3종(전투/로켓/라이트닝 · 건물 무시) · 🔭 망원경(30초 시야 확장) · 🚁 치누크 특공대 5인(30초 후 복귀)</li>
+              <li><strong>특수</strong>: 💣 폭탄(주변 초토화) · ☢️ 핵폭탄(10초 뒤 낙하 · 10초간 좀비 0) · ❄️ 난이도 -1단계</li>
+            </ul>
           </div>
-          <div class="guide-item">
-            <div class="guide-title">💣 특수무기</div>
-            <div class="guide-desc">폭탄(주변 초토화)<br />핵폭탄(대폭발 + <strong>30초간 좀비 0</strong>)</div>
+          <div class="manual-block">
+            <h3>🧟 좀비 · 보스 · 거점 · 드럼통</h3>
+            <ul>
+              <li><strong>좀비</strong>: 일반(LV.1~) → 러너(LV.4~) → 풍선 숙주(LV.6~, 터지면 미니 좀비 4~6마리 방출) → 브루트(LV.8~). 처치 시 30% 확률로 시체가 남아 3초 뒤 느리게 부활(확인사살 가능).</li>
+              <li><strong>보스전(2분마다)</strong>: 🧬 돌연변이 거수 → 🧟 거인 좀비 → 🐍 뱀 좀비 순환 출현! 지형 무시 돌진, 처치 시 아이템 4개 드랍 &amp; 15초 정비.</li>
+              <li><strong>좀비화 거점(9개)</strong>: 점액질(HP 5,000)을 제거하면 아이템 4개 드랍 + 탑 위 3인 엄호 사격!</li>
+              <li><strong>드럼통</strong>: 사격 시 네이팜 화염 장판 생성, 파괴 후 3분 뒤 랜덤 재생성.</li>
+            </ul>
           </div>
         </div>
-
-        <div class="best-record" id="start-best">🏆 최고 생존 기록: 00:00.0 (0점)</div>
-        <button id="btn-start" class="primary-btn">게임 시작 (ENTER / SPACE)</button>
+        <button id="btn-close-manual" type="button" class="primary-btn">닫기</button>
       </div>
     </div>
 
@@ -216,6 +243,7 @@
           <button id="btn-resume" class="primary-btn">계속하기 (P)</button>
           <button id="btn-restart-pause" class="secondary-btn">처음부터</button>
         </div>
+        <button id="btn-home-pause" type="button" class="secondary-btn" style="margin-top: 10px;">🏠 메인화면으로</button>
       </div>
     </div>
 
@@ -245,17 +273,25 @@
         </div>
         <div class="kill-breakdown">
           <div class="kill-chip normal">
-            <span class="k-label">🧟 일반 좀비</span>
+            <span class="k-label">🧟 기본 좀비</span>
             <span id="kill-normal" class="k-val">0</span>
           </div>
           <div class="kill-chip runner">
-            <span class="k-label">⚡ 러너 좀비</span>
+            <span class="k-label">⚡ 러너</span>
             <span id="kill-runner" class="k-val">0</span>
           </div>
           <div class="kill-chip brute">
-            <span class="k-label">💪 브루트 좀비</span>
+            <span class="k-label">💪 브루트</span>
             <span id="kill-brute" class="k-val">0</span>
           </div>
+          <div class="kill-chip carrier">
+            <span class="k-label">🎈 풍선 좀비</span>
+            <span id="kill-carrier" class="k-val">0</span>
+          </div>
+        </div>
+        <div class="used-items-section">
+          <div class="used-items-title">🎒 이번 판에서 사용한 아이템</div>
+          <div id="used-items-list" class="used-items-list"></div>
         </div>
         <div id="new-record-badge" class="new-record hidden">🎉 NEW BEST RECORD!</div>
         <div class="best-record" id="gameover-best">🏆 최고 생존 기록: 00:00.0 (0점)</div>
@@ -271,10 +307,10 @@
     </div>
   </div>
 
-  <script src="src/constants.js?v=45"></script>
-  <script src="src/audio.js?v=45"></script>
-  <script src="src/sprites.js?v=45"></script>
-  <script src="src/map.js?v=45"></script>
-  <script src="src/game.js?v=45"></script>
+  <script src="src/constants.js?v=48"></script>
+  <script src="src/audio.js?v=48"></script>
+  <script src="src/sprites.js?v=48"></script>
+  <script src="src/map.js?v=48"></script>
+  <script src="src/game.js?v=48"></script>
 </body>
 </html>
