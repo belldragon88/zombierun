@@ -5877,15 +5877,6 @@ function drawSpecOps(u, sx, sy) {
     ctx.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
   }
   ctx.restore();
-  if (labelName) {
-    ctx.font = 'bold 12px Pretendard, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    const w = ctx.measureText(labelName).width + 10;
-    ctx.fillRect(-w / 2, -p.radius - 26, w, 16);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText(labelName, 0, -p.radius - 14);
-  }
   ctx.restore();
 }
 
