@@ -1,7 +1,7 @@
 // WebSocket Multiplayer Client (Local server.py + Render.com Free Tier)
 (function () {
   // Render 배포 후 발급받은 주소를 여기에 넣으세요 (예: 'https://zombie-run-multi.onrender.com')
-  const RENDER_SERVER_URL = '';
+  const RENDER_SERVER_URL = 'https://zombierun.onrender.com';
 
   function normalizeWsUrl(rawUrl) {
     const trimmed = String(rawUrl || '').trim();
@@ -24,7 +24,7 @@
     }
 
     const host = window.location.hostname;
-    const isLocal = host === 'localhost' || host === '127.0.0.1' || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(host);
+    const isLocal = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.onrender.com') || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(host);
     if (isLocal) {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       return `${proto}//${window.location.host}/ws`;
