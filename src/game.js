@@ -312,6 +312,7 @@ function createInitialState() {
       playerCount: 1,
       playerSyncTimer: 0,
       worldSyncTimer: 0,
+      collectedPickupIds: new Set(),
     },
 
     allies: [],
@@ -734,6 +735,33 @@ if (typeof multiClient !== 'undefined') {
   multiClient.on('room_state', (room) => {
     showMultiError('');
     renderMultiRoom(room);
+    if (state && state.multi && state.multi.enabled && room && Array.isArray(room.players)) {
+      const activeIds = new Set(room.players.map((pl) => pl.id));
+      for (const [rpId, rp] of state.remotePlayers.entries()) {
+        if (!activeIds.has(rpId)) {
+          state.remotePlayers.delete(rpId);
+          showToast(`🚪 ${rp.name || '플레이어'}님이 퇴장하였습니다.`, 2.8);
+        }
+      }
+      state.multi.playerCount = Math.max(1, Math.min(4, room.players.length));
+      const wasHost = state.multi.isHost;
+      state.multi.isHost = room.hostId === state.multi.myId;
+      if (!wasHost && state.multi.isHost) {
+        showToast('👑 방장이 퇴장하여 당신이 새 방장이 되었습니다!', 3.0);
+      }
+      if (state.player.dead) {
+        let anyAlive = false;
+        for (const rp of state.remotePlayers.values()) {
+          if (!rp.dead) {
+            anyAlive = true;
+            break;
+          }
+        }
+        if (!anyAlive) {
+          triggerGameOver();
+        }
+      }
+    }
   });
   multiClient.on('left_room', () => {
     renderMultiRoom(null);
@@ -813,6 +841,7 @@ function startGame() {
           hp: PLAYER_MAX_HP,
           dead: false,
           revivesUsed: 0,
+          allies: [],
         });
       }
     });
@@ -1285,6 +1314,15 @@ function spawnInitialOutposts() {
 
 function damageOutpost(op, amount) {
   if (!op || op.liberated) return;
+  if (state.multi && state.multi.enabled && !state.multi.isHost) {
+    const oid = state.outposts.indexOf(op);
+    if (oid !== -1) {
+      op.hitFlash = 0.08;
+      sound.playBulletImpact();
+      multiClient.relay({ t: 'hit_o', oid, dmg: amount });
+    }
+    return;
+  }
   op.hp -= amount;
   op.hitFlash = 0.08;
   sound.playBulletImpact();
@@ -1366,6 +1404,24 @@ function spawnInitialBarrels() {
   }
 }
 
+function damageBarrel(index, amount) {
+  const br = state.barrels[index];
+  if (!br) return;
+  if (state.multi && state.multi.enabled && !state.multi.isHost) {
+    if (br.id != null) {
+      br.hitFlash = 0.1;
+      sound.playBulletImpact();
+      multiClient.relay({ t: 'hit_b', bid: br.id, dmg: amount });
+    }
+    return;
+  }
+  br.hp -= amount;
+  br.hitFlash = 0.1;
+  if (br.hp <= 0) {
+    explodeBarrel(index);
+  }
+}
+
 function explodeBarrel(index) {
   const br = state.barrels[index];
   if (!br) return;
@@ -1374,6 +1430,9 @@ function explodeBarrel(index) {
   state.barrels.splice(index, 1);
   // 파괴된 드럼통은 3분(180초) 뒤 랜덤 위치에 다시 재생성
   state.barrelRespawns.push({ timer: 180 });
+  if (state.multi && state.multi.enabled && state.multi.isHost && typeof multiClient !== 'undefined') {
+    multiClient.relay({ t: 'ev', sub: 'napalm', x: Math.round(bx), y: Math.round(by) });
+  }
 
   explodeAt(bx, by, 125, 145, false);
   state.napalmZones.push({
@@ -1966,6 +2025,21 @@ function handleMultiRelay(msg) {
     if (payload.ch) rp.characterId = payload.ch;
     if (payload.wp && WEAPONS[payload.wp]) rp.weapon = WEAPONS[payload.wp];
     rp.vehicle = payload.vh && VEHICLES[payload.vh] ? VEHICLES[payload.vh] : null;
+    if (Array.isArray(payload.al)) {
+      if (!rp.allies) rp.allies = [];
+      rp.allies.length = payload.al.length;
+      for (let i = 0; i < payload.al.length; i++) {
+        const [ax, ay, aa] = payload.al[i];
+        const prev = rp.allies[i];
+        if (prev) {
+          prev.tx = ax;
+          prev.ty = ay;
+          prev.aimAngle = aa || 0;
+        } else {
+          rp.allies[i] = { x: ax, y: ay, tx: ax, ty: ay, aimAngle: aa || 0, walkPhase: Math.random() * Math.PI * 2, muzzleFlashTimer: 0 };
+        }
+      }
+    }
     return;
   }
 
@@ -1992,11 +2066,50 @@ function handleMultiRelay(msg) {
     return;
   }
 
+  if (t === 'beams' && Array.isArray(payload.list)) {
+    const rp = state.remotePlayers.get(from);
+    if (rp) rp.muzzleFlashTimer = 0.08;
+    for (const bm of payload.list) {
+      if (bm.l && Array.isArray(bm.pts)) {
+        state.beams.push({
+          isLightning: true,
+          points: bm.pts.map((pt) => ({ x: pt[0], y: pt[1] })),
+          color: bm.c || '#a78bfa',
+          life: bm.lf || 0.22,
+          maxLife: bm.lf || 0.22,
+        });
+      } else {
+        state.beams.push({
+          x1: bm.x1,
+          y1: bm.y1,
+          x2: bm.x2,
+          y2: bm.y2,
+          color: bm.c || '#38bdf8',
+          life: bm.lf || 0.2,
+          maxLife: bm.lf || 0.2,
+        });
+      }
+    }
+    return;
+  }
+
   if (t === 'hit' && state.multi.isHost) {
     const idx = state.zombies.findIndex((z) => z.id === payload.zid);
     if (idx !== -1) {
       damageZombie(idx, payload.dmg || 20, payload.kx || 0, payload.ky || 0, true);
     }
+    return;
+  }
+
+  if (t === 'hit_o' && state.multi.isHost) {
+    const op = state.outposts[payload.oid];
+    if (op) damageOutpost(op, payload.dmg || 20);
+    return;
+  }
+
+  if (t === 'hit_b' && state.multi.isHost) {
+    const idx = state.barrels.findIndex((b) => b.id === payload.bid);
+    if (idx !== -1) damageBarrel(idx, payload.dmg || 20);
     return;
   }
 
@@ -2063,6 +2176,12 @@ function handleMultiRelay(msg) {
       showToast(`❄️ ${who}님이 위협 레벨을 1단계 낮췄습니다!`, 2.5);
     } else if (payload.sub === 'item') {
       showToast(`${payload.icon || '📦'} ${who}님이 ${payload.label || '아이템'} 획득!`, 2.0);
+    } else if (payload.sub === 'napalm') {
+      const nx = payload.x ?? 0;
+      const ny = payload.y ?? 0;
+      state.napalmZones.push({ x: nx, y: ny, radius: NAPALM_RADIUS, life: NAPALM_DURATION, maxLife: NAPALM_DURATION });
+      state.rings.push({ x: nx, y: ny, radius: 18, maxRadius: NAPALM_RADIUS, life: 0.4, maxLife: 0.4, color: '#fb923c' });
+      sound.playExplosion();
     }
     return;
   }
@@ -2136,6 +2255,9 @@ function handleMultiRelay(msg) {
       const nextPickups = [];
       for (const row of payload.p) {
         const [pid, px, py, kind, sub, icon, label, color, ttl, maxTtl] = row;
+        if (state.multi.collectedPickupIds && state.multi.collectedPickupIds.has(pid)) {
+          continue;
+        }
         let it = existingPickups.get(pid);
         if (it) {
           it.x = px;
@@ -2161,6 +2283,59 @@ function handleMultiRelay(msg) {
       }
       state.pickups = nextPickups;
     }
+
+    if (Array.isArray(payload.br)) {
+      const existingBarrels = new Map();
+      for (const br of state.barrels) {
+        if (br.id != null) existingBarrels.set(br.id, br);
+      }
+      const nextBarrels = [];
+      for (const row of payload.br) {
+        const [bid, bx, by, hp] = row;
+        let br = existingBarrels.get(bid);
+        if (br) {
+          br.x = bx;
+          br.y = by;
+          br.hp = hp;
+        } else {
+          br = { id: bid, x: bx, y: by, radius: 15, hp, maxHp: 45, hitFlash: 0 };
+        }
+        nextBarrels.push(br);
+      }
+      state.barrels = nextBarrels;
+    }
+
+    if (Array.isArray(payload.op)) {
+      for (const row of payload.op) {
+        const [oid, ox, oy, hp, lib] = row;
+        let op = state.outposts[oid];
+        if (!op) {
+          op = {
+            x: ox,
+            y: oy,
+            radius: 42,
+            hp,
+            maxHp: 5000,
+            liberated: !!lib,
+            hitFlash: 0,
+            slimePhase: Math.random() * Math.PI * 2,
+            gunners: [
+              { aimAngle: 0, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: -16, oy: -14 },
+              { aimAngle: 0, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: 16, oy: -14 },
+              { aimAngle: 0, fireTimer: randRange(0.1, 0.7), muzzleFlash: 0, ox: 0, oy: 16 },
+            ],
+          };
+          state.outposts[oid] = op;
+        } else {
+          op.hp = hp;
+          if (lib && !op.liberated) {
+            op.liberated = true;
+            addFloatingText(op.x, op.y - 46, '💬 땡큐!', '#4ade80');
+            showToast('🏰 좀비 거점 해방! 탑 위 3인 엄호 개시!', 3.0);
+          }
+        }
+      }
+    }
   }
 }
 
@@ -2175,6 +2350,15 @@ function syncMultiplayer(dt) {
     rp.y += (rp.ty - rp.y) * lerp;
     if (rp.isMoving) rp.walkPhase += dt * (rp.vehicle ? 14 : 11);
     if (rp.muzzleFlashTimer > 0) rp.muzzleFlashTimer -= dt;
+    if (rp.allies) {
+      for (const al of rp.allies) {
+        if (al.tx !== undefined) {
+          al.x += (al.tx - al.x) * lerp;
+          al.y += (al.ty - al.y) * lerp;
+        }
+        if (rp.isMoving) al.walkPhase = (al.walkPhase || 0) + dt * 10;
+      }
+    }
 
     // Alive local player revives downed teammate on touch (1 revive limit per player)
     if (!p.dead && rp.dead && (rp.revivesUsed || 0) < 1 && Math.hypot(rp.x - p.x, rp.y - p.y) < 42) {
@@ -2206,6 +2390,7 @@ function syncMultiplayer(dt) {
       arm: p.hasArmor ? 1 : 0,
       dead: p.dead ? 1 : 0,
       ru: p.revivesUsed || 0,
+      al: state.allies.map((a) => [Math.round(a.x), Math.round(a.y), +(a.aimAngle || 0).toFixed(2)]),
     });
   }
 
@@ -2275,6 +2460,17 @@ function syncMultiplayer(dt) {
           +(it.maxTtl || 20).toFixed(1),
         ];
       });
+      const brSlice = state.barrels.map((b) => {
+        if (!b.id) b.id = state.nextEntityId++;
+        return [b.id, Math.round(b.x), Math.round(b.y), Math.round(b.hp)];
+      });
+      const opSlice = state.outposts.map((o, idx) => [
+        idx,
+        Math.round(o.x),
+        Math.round(o.y),
+        Math.round(o.hp),
+        o.liberated ? 1 : 0,
+      ]);
       multiClient.relay({
         t: 'w',
         el: +state.elapsed.toFixed(1),
@@ -2289,6 +2485,8 @@ function syncMultiplayer(dt) {
         baT: +state.bossAlarmTimer.toFixed(1),
         z: zSlice,
         p: pSlice,
+        br: brSlice,
+        op: opSlice,
       });
     }
   } else {
@@ -2655,9 +2853,7 @@ function firePlayerWeapon() {
         const ang = Math.atan2(ty - curY, tx - curX);
         damageZombie(bestIdx, hopDmg, Math.cos(ang) * w.knockback, Math.sin(ang) * w.knockback);
       } else if (bestType === 'barrel' && bestIdx >= 0) {
-        bestTarget.hp -= hopDmg;
-        bestTarget.hitFlash = 0.1;
-        if (bestTarget.hp <= 0) explodeBarrel(bestIdx);
+        damageBarrel(bestIdx, hopDmg);
       } else if (bestType === 'corpse' && bestIdx >= 0) {
         damageCorpse(bestIdx, hopDmg);
       } else if (bestType === 'outpost' && bestIdx >= 0) {
@@ -2752,11 +2948,7 @@ function firePlayerWeapon() {
       const projX = sx + t * dx;
       const projY = sy + t * dy;
       if (Math.hypot(br.x - projX, br.y - projY) <= br.radius + 14) {
-        br.hp -= w.damage;
-        br.hitFlash = 0.1;
-        if (br.hp <= 0) {
-          explodeBarrel(k);
-        }
+        damageBarrel(k, w.damage);
       }
     }
     for (let k = state.corpses.length - 1; k >= 0; k--) {
@@ -3025,18 +3217,17 @@ function update(dt) {
   if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
 
-  if (p.dead) {
-    ix = 0;
-    iy = 0;
-  } else if (touchControl.active && (touchControl.dx !== 0 || touchControl.dy !== 0)) {
+  if (touchControl.active && (touchControl.dx !== 0 || touchControl.dy !== 0)) {
     ix = touchControl.dx;
     iy = touchControl.dy;
   }
 
   const mag = Math.hypot(ix, iy);
   p.isMoving = mag > 0.05;
-  const onIce = isPointOnIce(p.x, p.y);
-  const speed = PLAYER_BASE_SPEED * (p.charSpeedMult || 1) * (p.vehicle ? p.vehicle.speedMult : 1) * (onIce ? 1.12 : 1);
+  const onIce = !p.dead && isPointOnIce(p.x, p.y);
+  const speed = p.dead
+    ? PLAYER_BASE_SPEED * 1.35
+    : PLAYER_BASE_SPEED * (p.charSpeedMult || 1) * (p.vehicle ? p.vehicle.speedMult : 1) * (onIce ? 1.12 : 1);
   const targetVx = p.isMoving ? (ix / mag) * speed : 0;
   const targetVy = p.isMoving ? (iy / mag) * speed : 0;
 
@@ -3062,18 +3253,23 @@ function update(dt) {
     p.escapeAngle = normalizeAngle(p.escapeAngle + diff * Math.min(1, dt * 4.5));
   }
 
-  // 건물 및 강 지형 충돌 처리 (벽/강변 타고 부드럽게 이동)
-  resolveWorldCollision(p, p.radius);
-  for (let oIdx = 0; oIdx < state.outposts.length; oIdx++) {
-    const op = state.outposts[oIdx];
-    const odx = p.x - op.x;
-    const ody = p.y - op.y;
-    const od = Math.hypot(odx, ody);
-    const minD = op.radius + p.radius;
-    if (od < minD) {
-      const ang = od > 0.01 ? Math.atan2(ody, odx) : 0;
-      p.x = op.x + Math.cos(ang) * minD;
-      p.y = op.y + Math.sin(ang) * minD;
+  // 건물 및 강 지형 충돌 처리 (유령 상태일 때는 벽/강 통과 가능, 맵 경계만 제한)
+  if (p.dead) {
+    p.x = clamp(p.x, WORLD_MIN + p.radius, WORLD_MAX - p.radius);
+    p.y = clamp(p.y, WORLD_MIN + p.radius, WORLD_MAX - p.radius);
+  } else {
+    resolveWorldCollision(p, p.radius);
+    for (let oIdx = 0; oIdx < state.outposts.length; oIdx++) {
+      const op = state.outposts[oIdx];
+      const odx = p.x - op.x;
+      const ody = p.y - op.y;
+      const od = Math.hypot(odx, ody);
+      const minD = op.radius + p.radius;
+      if (od < minD) {
+        const ang = od > 0.01 ? Math.atan2(ody, odx) : 0;
+        p.x = op.x + Math.cos(ang) * minD;
+        p.y = op.y + Math.sin(ang) * minD;
+      }
     }
   }
 
@@ -3112,6 +3308,7 @@ function update(dt) {
 
   // 3. Weapon & Vehicle Timers + Auto Nearest Shooting
   const prevBulletLen = state.bullets.length;
+  const prevBeamLen = state.beams.length;
   if (p.dead) p.fireTimer = 0.25;
   if (!p.weapon.isDefault) {
     p.weaponTimer -= dt;
@@ -3693,6 +3890,28 @@ function update(dt) {
     multiClient.relay({ t: 'shots', list: shots });
   }
 
+  if (state.multi && state.multi.enabled && state.beams.length > prevBeamLen) {
+    const beams = state.beams.slice(prevBeamLen).map((bm) =>
+      bm.isLightning
+        ? {
+            l: 1,
+            pts: (bm.points || []).map((pt) => [Math.round(pt.x), Math.round(pt.y)]),
+            c: bm.color || '#a78bfa',
+            lf: +(bm.life || 0.22).toFixed(2),
+          }
+        : {
+            l: 0,
+            x1: Math.round(bm.x1),
+            y1: Math.round(bm.y1),
+            x2: Math.round(bm.x2),
+            y2: Math.round(bm.y2),
+            c: bm.color || '#38bdf8',
+            lf: +(bm.life || 0.2).toFixed(2),
+          }
+    );
+    multiClient.relay({ t: 'beams', list: beams });
+  }
+
   // 4. Boss Wave Trigger (Every 2 mins), Boss Cooldown (15s), Nuke Peace & Zombie Spawning
   if (isSimHost && !state.bossActive && state.elapsed >= state.nextBossTime) {
     spawnBoss();
@@ -3817,10 +4036,13 @@ function update(dt) {
     }
     const d = Math.hypot(it.x - p.x, it.y - p.y);
     if (!p.dead && d <= p.radius + it.radius + 6) {
-      collectPickup(it);
       if (!isSimHost && it.id != null) {
+        if (state.multi.collectedPickupIds) {
+          state.multi.collectedPickupIds.add(it.id);
+        }
         multiClient.relay({ t: 'pick', pid: it.id });
       }
+      collectPickup(it);
       state.pickups.splice(i, 1);
       continue;
     }
@@ -3932,11 +4154,7 @@ function update(dt) {
         if (b.hitIds.has(br)) continue;
         if (Math.hypot(br.x - b.x, br.y - b.y) <= br.radius + b.radius) {
           b.hitIds.add(br);
-          br.hp -= b.damage;
-          br.hitFlash = 0.1;
-          if (br.hp <= 0) {
-            explodeBarrel(k);
-          }
+          damageBarrel(k, b.damage);
           b.pierceLeft -= 1;
           if (b.pierceLeft <= 0) {
             removeBullet = true;
@@ -4327,9 +4545,9 @@ function update(dt) {
       }
     }
 
-    // 플레이어 / 탈것 충돌
-    let hitPlayer = playerDist < p.radius + z.radius;
-    if (!hitPlayer && z.bossVariant === 'serpent' && z.segments) {
+    // 플레이어 / 탈것 충돌 (유령 상태에서는 피격 무시)
+    let hitPlayer = !p.dead && playerDist < p.radius + z.radius;
+    if (!p.dead && !hitPlayer && z.bossVariant === 'serpent' && z.segments) {
       for (let s = 0; s < z.segments.length; s++) {
         const seg = z.segments[s];
         if (Math.hypot(seg.x - p.x, seg.y - p.y) < p.radius + seg.r) {
@@ -4581,20 +4799,9 @@ function update(dt) {
     if (state.shakeTime <= 0) state.shakePower = 0;
   }
 
-  // Camera smooth follow (spectate alive teammate if local player is down)
-  let camTargetX = p.x;
-  let camTargetY = p.y;
-  if (p.dead && state.multi && state.multi.enabled) {
-    for (const rp of state.remotePlayers.values()) {
-      if (!rp.dead) {
-        camTargetX = rp.x;
-        camTargetY = rp.y;
-        break;
-      }
-    }
-  }
-  state.camX += (camTargetX - state.camX) * Math.min(1, dt * 10);
-  state.camY += (camTargetY - state.camY) * Math.min(1, dt * 10);
+  // Camera smooth follow (ghost moves freely, so camera follows local player)
+  state.camX += (p.x - state.camX) * Math.min(1, dt * 10);
+  state.camY += (p.y - state.camY) * Math.min(1, dt * 10);
 
   updateHUD();
 }
@@ -5077,6 +5284,15 @@ function render() {
   // Allies (Rescued Survivors with Pistols)
   for (const al of state.allies) {
     drawAlly(al, toScreenX(al.x), toScreenY(al.y));
+  }
+  if (state.remotePlayers && state.remotePlayers.size > 0) {
+    for (const rp of state.remotePlayers.values()) {
+      if (rp.allies) {
+        for (const al of rp.allies) {
+          drawAlly(al, toScreenX(al.x), toScreenY(al.y));
+        }
+      }
+    }
   }
 
   // Spec-Ops LZ & Fixed/Mobile Squad Members (Multiple squads supported)
@@ -5892,25 +6108,47 @@ function drawPlayer(sx, sy, targetPlayer = state.player, labelName = null) {
 
   if (p.dead) {
     const canRevive = (p.revivesUsed || 0) < 1;
+    const bobY = Math.sin(state.elapsed * 5) * 4;
     const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 6);
+
+    ctx.save();
+    ctx.translate(0, bobY);
+    // Ghost Aura Ring
     ctx.strokeStyle = canRevive
-      ? `rgba(74, 222, 128, ${0.45 + pulse * 0.45})`
-      : 'rgba(148, 163, 184, 0.5)';
-    ctx.lineWidth = 3;
+      ? `rgba(74, 222, 128, ${0.4 + pulse * 0.45})`
+      : 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(0, 0, p.radius + 10, 0, Math.PI * 2);
+    ctx.arc(0, 0, p.radius + 9, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = canRevive ? 'rgba(239, 68, 68, 0.35)' : 'rgba(100, 116, 139, 0.35)';
+
+    // Translucent Pixel Ghost Body
+    ctx.globalAlpha = 0.78;
+    ctx.fillStyle = canRevive ? '#e0f2fe' : '#cbd5e1';
     ctx.beginPath();
-    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+    ctx.arc(0, -3, 13, Math.PI, 0);
+    ctx.lineTo(13, 11);
+    ctx.lineTo(7, 7);
+    ctx.lineTo(0, 12);
+    ctx.lineTo(-7, 7);
+    ctx.lineTo(-13, 11);
+    ctx.closePath();
     ctx.fill();
+
+    // Ghost Eyes
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-6, -5, 4, 5);
+    ctx.fillRect(2, -5, 4, 5);
+    ctx.restore();
+
     ctx.font = 'bold 12px Pretendard, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = canRevive ? '#fef08a' : '#94a3b8';
+    ctx.fillStyle = canRevive ? '#4ade80' : '#94a3b8';
+    const tagName = labelName || '나';
     ctx.fillText(
-      canRevive ? `💀 ${labelName || '쓰러짐'} (부활 가능)` : `☠️ ${labelName || '사망'} (부활 불가)`,
+      canRevive ? `👻 ${tagName} (부활 가능)` : `👻 ${tagName} (유령)`,
       0,
-      -p.radius - 14
+      -p.radius - 16
     );
     ctx.restore();
     return;
