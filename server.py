@@ -231,6 +231,12 @@ async def process_request(path, request_headers):
         return None
 
     clean_path = urllib.parse.urlsplit(path).path
+    if clean_path == "/health":
+        return (
+            HTTPStatus.OK,
+            [("Content-Type", "text/plain; charset=utf-8"), ("Access-Control-Allow-Origin", "*")],
+            b"ok",
+        )
     if clean_path == "/" or clean_path == "":
         clean_path = "/index.html"
 
@@ -275,8 +281,15 @@ async def process_request(path, request_headers):
 
 
 async def main():
-    print(f"Zombie Run HTTP + WebSocket server listening on http://localhost:{PORT}")
-    async with websockets.serve(handle_ws, "0.0.0.0", PORT, process_request=process_request):
+    print(f"Zombie Run HTTP + WebSocket server listening on http://0.0.0.0:{PORT}")
+    async with websockets.serve(
+        handle_ws,
+        "0.0.0.0",
+        PORT,
+        process_request=process_request,
+        ping_interval=20,
+        ping_timeout=20,
+    ):
         await asyncio.Future()
 
 

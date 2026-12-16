@@ -300,6 +300,7 @@ function createInitialState() {
       cannonTimer: 0,
       walkPhase: 0,
       dead: false,
+      revivesUsed: 0,
     },
 
     nextEntityId: 1,
@@ -809,6 +810,7 @@ function startGame() {
           vehicle: null,
           hp: PLAYER_MAX_HP,
           dead: false,
+          revivesUsed: 0,
         });
       }
     });
@@ -1937,6 +1939,7 @@ function handleMultiRelay(msg) {
     rp.isMoving = !!payload.mv;
     rp.hasArmor = !!payload.arm;
     rp.dead = !!payload.dead;
+    rp.revivesUsed = payload.ru ?? (rp.revivesUsed || 0);
     rp.hp = payload.hp ?? 1;
     if (payload.ch) rp.characterId = payload.ch;
     if (payload.wp && WEAPONS[payload.wp]) rp.weapon = WEAPONS[payload.wp];
@@ -1982,12 +1985,13 @@ function handleMultiRelay(msg) {
   }
 
   if (t === 'revive') {
-    if (payload.targetId === state.multi.myId && state.player.dead) {
+    if (payload.targetId === state.multi.myId && state.player.dead && (state.player.revivesUsed || 0) < 1) {
       state.player.dead = false;
+      state.player.revivesUsed = (state.player.revivesUsed || 0) + 1;
       state.player.hp = PLAYER_MAX_HP;
       state.player.invulnTimer = 3.0;
       addFloatingText(state.player.x, state.player.y - 28, '💚 부활!', '#4ade80');
-      showToast('💚 팀원이 당신을 부활시켰습니다! (3초 무적)', 2.5);
+      showToast('💚 팀원이 당신을 부활시켰습니다! (남은 부활 기회 0회 · 3초 무적)', 2.8);
     }
     return;
   }
@@ -2099,12 +2103,13 @@ function syncMultiplayer(dt) {
     if (rp.isMoving) rp.walkPhase += dt * (rp.vehicle ? 14 : 11);
     if (rp.muzzleFlashTimer > 0) rp.muzzleFlashTimer -= dt;
 
-    // Alive local player revives downed teammate on touch
-    if (!p.dead && rp.dead && Math.hypot(rp.x - p.x, rp.y - p.y) < 42) {
+    // Alive local player revives downed teammate on touch (1 revive limit per player)
+    if (!p.dead && rp.dead && (rp.revivesUsed || 0) < 1 && Math.hypot(rp.x - p.x, rp.y - p.y) < 42) {
       rp.dead = false;
+      rp.revivesUsed = (rp.revivesUsed || 0) + 1;
       multiClient.relay({ t: 'revive', targetId: rp.id });
       addFloatingText(rp.x, rp.y - 26, '💚 팀원 부활!', '#4ade80');
-      showToast(`💚 ${rp.name}님을 부활시켰습니다!`, 2.0);
+      showToast(`💚 ${rp.name}님을 부활시켰습니다! (1회 한정)`, 2.2);
     }
   }
 
@@ -2127,6 +2132,7 @@ function syncMultiplayer(dt) {
       hp: p.hp,
       arm: p.hasArmor ? 1 : 0,
       dead: p.dead ? 1 : 0,
+      ru: p.revivesUsed || 0,
     });
   }
 
@@ -4304,7 +4310,13 @@ function update(dt) {
             p.vx = 0;
             p.vy = 0;
             p.isMoving = false;
-            showToast('💀 쓰러졌습니다! 팀원이 다가가면 부활할 수 있습니다.', 4.0);
+            const canRevive = (p.revivesUsed || 0) < 1;
+            showToast(
+              canRevive
+                ? '💀 쓰러졌습니다! 팀원이 다가가면 1회 부활할 수 있습니다.'
+                : '💀 부활 기회를 모두 소진했습니다! 생존 팀원을 관전합니다.',
+              4.0
+            );
           } else {
             if (state.multi && state.multi.enabled) {
               multiClient.relay({ t: 'gameover' });
@@ -5755,20 +5767,27 @@ function drawPlayer(sx, sy, targetPlayer = state.player, labelName = null) {
   ctx.imageSmoothingEnabled = false;
 
   if (p.dead) {
+    const canRevive = (p.revivesUsed || 0) < 1;
     const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 6);
-    ctx.strokeStyle = `rgba(74, 222, 128, ${0.45 + pulse * 0.45})`;
+    ctx.strokeStyle = canRevive
+      ? `rgba(74, 222, 128, ${0.45 + pulse * 0.45})`
+      : 'rgba(148, 163, 184, 0.5)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, p.radius + 10, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+    ctx.fillStyle = canRevive ? 'rgba(239, 68, 68, 0.35)' : 'rgba(100, 116, 139, 0.35)';
     ctx.beginPath();
     ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.font = 'bold 12px Pretendard, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#fef08a';
-    ctx.fillText(`💀 ${labelName || '쓰러짐'} (부활 가능)`, 0, -p.radius - 14);
+    ctx.fillStyle = canRevive ? '#fef08a' : '#94a3b8';
+    ctx.fillText(
+      canRevive ? `💀 ${labelName || '쓰러짐'} (부활 가능)` : `☠️ ${labelName || '사망'} (부활 불가)`,
+      0,
+      -p.radius - 14
+    );
     ctx.restore();
     return;
   }

@@ -1,22 +1,53 @@
-// PeerJS-based Serverless WebRTC P2P Multiplayer Client (GitHub Pages compatible)
+// WebSocket Multiplayer Client (Local server.py + Render.com Free Tier)
 (function () {
-  const MAX_PLAYERS = 4;
-  const PUBLIC_CODES = ['9901', '9902', '9903'];
+  // Render 배포 후 발급받은 주소를 여기에 넣으세요 (예: 'https://zombie-run-multi.onrender.com')
+  const RENDER_SERVER_URL = '';
 
-  function peerIdForCode(code) {
-    return `zr-p2p-room-${code}`;
+  function normalizeWsUrl(rawUrl) {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    let u = trimmed;
+    if (u.startsWith('https://')) u = 'wss://' + u.slice(8);
+    else if (u.startsWith('http://')) u = 'ws://' + u.slice(7);
+    else if (!u.startsWith('ws://') && !u.startsWith('wss://')) u = 'wss://' + u;
+    u = u.replace(/\/+$/, '');
+    if (!u.endsWith('/ws')) u += '/ws';
+    return u;
+  }
+
+  function resolveWsUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const paramServer = params.get('server');
+    if (paramServer) {
+      try { localStorage.setItem('zombie_run_ws_url', paramServer); } catch {}
+      return normalizeWsUrl(paramServer);
+    }
+
+    const host = window.location.hostname;
+    const isLocal = host === 'localhost' || host === '127.0.0.1' || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(host);
+    if (isLocal) {
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${proto}//${window.location.host}/ws`;
+    }
+
+    if (RENDER_SERVER_URL) return normalizeWsUrl(RENDER_SERVER_URL);
+
+    try {
+      const saved = localStorage.getItem('zombie_run_ws_url');
+      if (saved) return normalizeWsUrl(saved);
+    } catch {}
+
+    return '';
   }
 
   class MultiClient {
     constructor() {
-      this.peer = null;
-      this.isHost = false;
+      this.ws = null;
       this.myId = null;
       this.room = null;
-      this.hostConn = null; // Guest -> Host DataConnection
-      this.guestConns = new Map(); // Host -> Map<peerId, DataConnection>
+      this.isHost = false;
       this.listeners = new Map();
-      this._connectSeq = 0;
+      this.connectPromise = null;
     }
 
     on(event, fn) {
@@ -32,208 +63,70 @@
     }
 
     connect() {
-      if (typeof window.Peer !== 'function') {
-        return Promise.reject(new Error('PeerJS 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'));
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        return Promise.resolve();
       }
-      return Promise.resolve();
-    }
+      if (this.connectPromise) return this.connectPromise;
 
-    _cleanupPeer() {
-      this._connectSeq++;
-      if (this.hostConn) {
-        try { this.hostConn.close(); } catch {}
-        this.hostConn = null;
+      const wsUrl = resolveWsUrl();
+      if (!wsUrl) {
+        return Promise.reject(
+          new Error('Render 서버 주소가 설정되지 않았습니다. src/multi.js의 RENDER_SERVER_URL을 입력하세요.')
+        );
       }
-      for (const conn of this.guestConns.values()) {
-        try { conn.close(); } catch {}
-      }
-      this.guestConns.clear();
-      if (this.peer) {
-        try { this.peer.destroy(); } catch {}
-        this.peer = null;
-      }
-      this.isHost = false;
-      this.myId = null;
-      this.room = null;
-    }
 
-    _broadcastRoomState() {
-      if (!this.isHost || !this.room) return;
-      const msg = { type: 'room_state', room: this.room };
-      for (const conn of this.guestConns.values()) {
-        if (conn.open) conn.send(msg);
-      }
-      this.emit('room_state', this.room);
-    }
+      this.connectPromise = new Promise((resolve, reject) => {
+        const ws = new WebSocket(wsUrl);
+        this.ws = ws;
+        let settled = false;
 
-    _setupHostPeer(code, { name, char, map }, onReady, onIdTaken) {
-      const seq = ++this._connectSeq;
-      const pid = peerIdForCode(code);
-      const peer = new window.Peer(pid, { debug: 0 });
-      this.peer = peer;
-      this.isHost = true;
-
-      peer.on('open', (id) => {
-        if (seq !== this._connectSeq) return;
-        this.myId = id;
-        this.room = {
-          code,
-          hostId: id,
-          map: map || 'city',
-          started: false,
-          players: [{ id, name: (name || '생존자').slice(0, 12), char: char || 'male', ready: true }],
-        };
-        this.emit('welcome', { clientId: id });
-        this._broadcastRoomState();
-        if (onReady) onReady();
-      });
-
-      peer.on('connection', (conn) => {
-        if (seq !== this._connectSeq) {
-          try { conn.close(); } catch {}
-          return;
-        }
-        conn.on('data', (msg) => this._handleHostData(conn, msg));
-        conn.on('close', () => {
-          if (!this.room) return;
-          this.guestConns.delete(conn.peer);
-          const before = this.room.players.length;
-          this.room.players = this.room.players.filter((p) => p.id !== conn.peer);
-          if (this.room.players.length !== before) {
-            this._broadcastRoomState();
+        // 무료 Render 서버는 절전 해제에 최대 30초 소요될 수 있음
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            this.connectPromise = null;
+            try { ws.close(); } catch {}
+            reject(new Error('서버 응답 시간 초과 (Render 무료 서버 깨우는 중일 수 있습니다. 다시 시도해주세요.)'));
           }
-        });
-      });
+        }, 35000);
 
-      peer.on('error', (err) => {
-        if (seq !== this._connectSeq) return;
-        if (err && err.type === 'unavailable-id' && onIdTaken) {
-          onIdTaken();
-          return;
-        }
-        this.emit('error', `P2P 방 생성 오류: ${err?.message || err?.type || '연결 실패'}`);
-      });
-    }
-
-    _handleHostData(conn, msg) {
-      if (!msg || typeof msg !== 'object' || !this.room) return;
-
-      if (msg.type === 'hello') {
-        if (this.room.started) {
-          conn.send({ type: 'error', message: '이미 게임이 시작된 방입니다.' });
-          setTimeout(() => { try { conn.close(); } catch {} }, 150);
-          return;
-        }
-        if (this.room.players.length >= MAX_PLAYERS) {
-          conn.send({ type: 'error', message: '방 인원이 가득 찼습니다 (최대 4명).' });
-          setTimeout(() => { try { conn.close(); } catch {} }, 150);
-          return;
-        }
-        this.guestConns.set(conn.peer, conn);
-        const existing = this.room.players.find((p) => p.id === conn.peer);
-        if (!existing) {
-          this.room.players.push({
-            id: conn.peer,
-            name: String(msg.name || '생존자').slice(0, 12),
-            char: msg.char || 'male',
-            ready: false,
-          });
-        }
-        this._broadcastRoomState();
-        return;
-      }
-
-      if (msg.type === 'toggle_ready') {
-        const p = this.room.players.find((pl) => pl.id === conn.peer);
-        if (p) {
-          p.ready = !p.ready;
-          this._broadcastRoomState();
-        }
-        return;
-      }
-
-      if (msg.type === 'set_char') {
-        const p = this.room.players.find((pl) => pl.id === conn.peer);
-        if (p && msg.char) {
-          p.char = msg.char;
-          this._broadcastRoomState();
-        }
-        return;
-      }
-
-      if (msg.type === 'relay') {
-        const out = { type: 'relay', from: conn.peer, payload: msg.payload };
-        for (const [pid, other] of this.guestConns.entries()) {
-          if (pid !== conn.peer && other.open) other.send(out);
-        }
-        this.emit('relay', out);
-      }
-    }
-
-    async createRoom({ name, char, map }) {
-      await this.connect();
-      this._cleanupPeer();
-      let attempts = 0;
-      const tryCreate = () => {
-        attempts++;
-        const code = String(Math.floor(1000 + Math.random() * 9000));
-        this._setupHostPeer(code, { name, char, map }, null, () => {
-          this._cleanupPeer();
-          if (attempts < 5) tryCreate();
-          else this.emit('error', '방 코드를 생성하지 못했습니다. 다시 시도해주세요.');
-        });
-      };
-      tryCreate();
-    }
-
-    async joinRoom({ code, name, char }) {
-      await this.connect();
-      const cleanCode = String(code || '').trim();
-      if (!/^\d{4}$/.test(cleanCode)) {
-        this.emit('error', '4자리 숫자 방 코드를 입력하세요.');
-        return;
-      }
-      this._cleanupPeer();
-      this._connectGuestToCode(cleanCode, { name, char });
-    }
-
-    _connectGuestToCode(code, { name, char }, onUnavailable) {
-      const seq = ++this._connectSeq;
-      const peer = new window.Peer({ debug: 0 });
-      this.peer = peer;
-      this.isHost = false;
-
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (settled || seq !== this._connectSeq) return;
-        settled = true;
-        this._cleanupPeer();
-        if (onUnavailable) onUnavailable();
-        else this.emit('error', `방(${code})에 연결할 수 없습니다. 방 코드를 확인하세요.`);
-      }, 6000);
-
-      peer.on('open', (id) => {
-        if (seq !== this._connectSeq) return;
-        this.myId = id;
-        const conn = peer.connect(peerIdForCode(code), { reliable: true });
-        this.hostConn = conn;
-
-        conn.on('open', () => {
-          if (seq !== this._connectSeq) return;
-          settled = true;
+        ws.addEventListener('open', () => {
           clearTimeout(timer);
-          this.emit('welcome', { clientId: id });
-          conn.send({ type: 'hello', name: (name || '생존자').slice(0, 12), char: char || 'male' });
+          settled = true;
+          this.connectPromise = null;
+          this.emit('status', 'connected');
+          resolve();
         });
 
-        conn.on('data', (msg) => {
-          if (!msg || typeof msg !== 'object') return;
-          if (msg.type === 'room_state') {
-            this.room = msg.room;
-            this.emit('room_state', msg.room);
+        ws.addEventListener('message', (ev) => {
+          let msg;
+          try {
+            msg = JSON.parse(ev.data);
+          } catch {
+            return;
+          }
+          if (msg.type === 'welcome') {
+            this.myId = msg.id || msg.clientId;
+            this.emit('welcome', msg);
+          } else if (msg.type === 'room_state') {
+            this.room = msg;
+            this.isHost = !!this.myId && msg.hostId === this.myId;
+            this.emit('room_state', msg);
+          } else if (msg.type === 'left_room') {
+            this.room = null;
+            this.isHost = false;
+            this.emit('left_room');
           } else if (msg.type === 'game_started') {
-            this.room = msg.room;
-            this.emit('game_started', msg.room);
+            if (this.room) {
+              this.room.started = true;
+              if (msg.map) this.room.map = msg.map;
+              if (msg.players) this.room.players = msg.players;
+            }
+            this.emit('game_started', {
+              ...msg,
+              started: true,
+              players: msg.players || this.room?.players || [],
+            });
           } else if (msg.type === 'error') {
             this.emit('error', msg.message || '오류가 발생했습니다.');
           } else if (msg.type === 'relay') {
@@ -241,109 +134,84 @@
           }
         });
 
-        conn.on('close', () => {
-          if (seq !== this._connectSeq) return;
-          if (this.room) {
-            this._cleanupPeer();
-            this.emit('left_room');
-            this.emit('error', '방장과의 연결이 종료되었습니다.');
+        ws.addEventListener('close', () => {
+          clearTimeout(timer);
+          this.connectPromise = null;
+          this.ws = null;
+          if (!settled) {
+            settled = true;
+            reject(new Error('멀티플레이 서버에 연결할 수 없습니다.'));
+          } else {
+            this.emit('status', 'disconnected');
+            if (this.room) {
+              this.room = null;
+              this.isHost = false;
+              this.emit('left_room');
+              this.emit('error', '서버와의 연결이 끊어졌습니다.');
+            }
+          }
+        });
+
+        ws.addEventListener('error', () => {
+          if (!settled) {
+            clearTimeout(timer);
+            settled = true;
+            this.connectPromise = null;
+            reject(new Error('서버 연결에 실패했습니다.'));
           }
         });
       });
 
-      peer.on('error', (err) => {
-        if (seq !== this._connectSeq) return;
-        clearTimeout(timer);
-        if (err && err.type === 'peer-unavailable') {
-          settled = true;
-          this._cleanupPeer();
-          if (onUnavailable) onUnavailable();
-          else this.emit('error', `방(${code})을 찾을 수 없습니다.`);
-          return;
-        }
-        if (!settled) {
-          settled = true;
-          this._cleanupPeer();
-          this.emit('error', `P2P 연결 오류: ${err?.message || err?.type || '연결 실패'}`);
-        }
-      });
+      return this.connectPromise;
     }
 
-    async quickMatch({ name, char, map }) {
-      await this.connect();
-      this._cleanupPeer();
-      const idx = 0;
-      const tryPublicSlot = (slotIdx) => {
-        if (slotIdx >= PUBLIC_CODES.length) {
-          this.createRoom({ name, char, map });
-          return;
-        }
-        const code = PUBLIC_CODES[slotIdx];
-        this._connectGuestToCode(code, { name, char }, () => {
-          // No host on this public slot -> host it ourselves!
-          this._setupHostPeer(code, { name, char, map }, null, () => {
-            this._cleanupPeer();
-            tryPublicSlot(slotIdx + 1);
-          });
-        });
-      };
-      tryPublicSlot(idx);
+    async send(obj) {
+      try {
+        await this.connect();
+      } catch (err) {
+        this.emit('error', err?.message || '서버에 연결할 수 없습니다.');
+        return;
+      }
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify(obj));
+      }
+    }
+
+    createRoom({ name, char, map, isPublic = false }) {
+      this.send({ type: 'create_room', name, char, map, public: isPublic });
+    }
+
+    joinRoom({ code, name, char }) {
+      this.send({ type: 'join_room', code, name, char });
+    }
+
+    quickMatch({ name, char, map }) {
+      this.send({ type: 'quick_match', name, char, map });
     }
 
     leaveRoom() {
-      this._cleanupPeer();
-      this.emit('left_room');
+      this.send({ type: 'leave_room' });
     }
 
     toggleReady() {
-      if (this.isHost) return;
-      if (this.hostConn && this.hostConn.open) {
-        this.hostConn.send({ type: 'toggle_ready' });
-      }
+      this.send({ type: 'toggle_ready' });
     }
 
     setChar(char) {
-      if (this.isHost && this.room) {
-        const me = this.room.players.find((p) => p.id === this.myId);
-        if (me) {
-          me.char = char;
-          this._broadcastRoomState();
-        }
-      } else if (this.hostConn && this.hostConn.open) {
-        this.hostConn.send({ type: 'set_char', char });
-      }
+      this.send({ type: 'set_char', char });
     }
 
     setMap(map) {
-      if (!this.isHost || !this.room) return;
-      this.room.map = map;
-      this._broadcastRoomState();
+      this.send({ type: 'set_map', map });
     }
 
     startGame() {
-      if (!this.isHost || !this.room) return;
-      const othersReady = this.room.players.every((p) => p.id === this.room.hostId || p.ready);
-      if (!othersReady) {
-        this.emit('error', '모든 팀원이 준비 완료해야 시작할 수 있습니다.');
-        return;
-      }
-      this.room.started = true;
-      const msg = { type: 'game_started', room: this.room };
-      for (const conn of this.guestConns.values()) {
-        if (conn.open) conn.send(msg);
-      }
-      this.emit('game_started', this.room);
+      this.send({ type: 'start_game' });
     }
 
     relay(payload) {
-      if (!this.room) return;
-      if (this.isHost) {
-        const msg = { type: 'relay', from: this.myId, payload };
-        for (const conn of this.guestConns.values()) {
-          if (conn.open) conn.send(msg);
-        }
-      } else if (this.hostConn && this.hostConn.open) {
-        this.hostConn.send({ type: 'relay', payload });
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ type: 'relay', payload }));
       }
     }
 
