@@ -6402,18 +6402,26 @@ function updateDying(dt) {
   }
 }
 
+let lastLoopErrAt = 0;
 function loop(now) {
+  requestAnimationFrame(loop);
   if (!lastFrameTime) lastFrameTime = now;
-  const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+  const dt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
   lastFrameTime = now;
 
-  if (gameState === 'playing') {
-    update(dt);
-  } else if (gameState === 'dying') {
-    updateDying(dt);
+  try {
+    if (gameState === 'playing') {
+      update(dt);
+    } else if (gameState === 'dying') {
+      updateDying(dt);
+    }
+    render();
+  } catch (err) {
+    if (now - lastLoopErrAt > 3000) {
+      lastLoopErrAt = now;
+      console.error('[ZombieRun loop error]', err);
+    }
   }
-  render();
-  requestAnimationFrame(loop);
 }
 
 requestAnimationFrame(loop);
