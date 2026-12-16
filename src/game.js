@@ -842,6 +842,7 @@ function startGame() {
           dead: false,
           revivesUsed: 0,
           allies: [],
+          specOpsList: [],
         });
       }
     });
@@ -1466,9 +1467,10 @@ function pickZombieType() {
 
 function spawnZombie() {
   const p = state.player;
-  // LV.1(45마리) -> LV.10(700마리), 맵 전체 최대 700마리 상한
-  const MAX_MAP_ZOMBIES = 700;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(45 + state.difficultyRatio * 655));
+  // 싱글: 최대 700마리 / 멀티: 모바일 방장·네트워크 최적화를 위해 최대 380마리
+  const isMulti = state.multi && state.multi.enabled;
+  const MAX_MAP_ZOMBIES = isMulti ? 380 : 700;
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(45 + state.difficultyRatio * (MAX_MAP_ZOMBIES - 45)));
   if (state.zombies.length >= maxZombies) return;
 
   // 멀티플레이 시 살아있는 모든 팀원(방장+게스트) 주변에 고르게 좀비 스폰
@@ -2040,6 +2042,38 @@ function handleMultiRelay(msg) {
         }
       }
     }
+    if (Array.isArray(payload.so)) {
+      if (!rp.specOpsList) rp.specOpsList = [];
+      rp.specOpsList.length = payload.so.length;
+      for (let i = 0; i < payload.so.length; i++) {
+        const [phase, lzX, lzY, hx, hy, ha, unitsRaw] = payload.so[i];
+        let s = rp.specOpsList[i];
+        if (!s) {
+          s = { phase, lzX, lzY, heliX: hx, heliY: hy, theliX: hx, theliY: hy, heliAngle: ha || 0, units: [] };
+          rp.specOpsList[i] = s;
+        } else {
+          s.phase = phase;
+          s.lzX = lzX;
+          s.lzY = lzY;
+          s.theliX = hx;
+          s.theliY = hy;
+          s.heliAngle = ha || 0;
+        }
+        const uArr = Array.isArray(unitsRaw) ? unitsRaw : [];
+        s.units.length = uArr.length;
+        for (let j = 0; j < uArr.length; j++) {
+          const [ux, uy, ua] = uArr[j];
+          const pu = s.units[j];
+          if (pu) {
+            pu.tx = ux;
+            pu.ty = uy;
+            pu.aimAngle = ua || 0;
+          } else {
+            s.units[j] = { x: ux, y: uy, tx: ux, ty: uy, aimAngle: ua || 0, walkPhase: Math.random() * Math.PI * 2, muzzleFlashTimer: 0 };
+          }
+        }
+      }
+    }
     return;
   }
 
@@ -2359,6 +2393,21 @@ function syncMultiplayer(dt) {
         if (rp.isMoving) al.walkPhase = (al.walkPhase || 0) + dt * 10;
       }
     }
+    if (rp.specOpsList) {
+      for (const so of rp.specOpsList) {
+        if (so.theliX !== undefined) {
+          so.heliX += (so.theliX - so.heliX) * lerp;
+          so.heliY += (so.theliY - so.heliY) * lerp;
+        }
+        for (const u of so.units) {
+          if (u.tx !== undefined) {
+            u.x += (u.tx - u.x) * lerp;
+            u.y += (u.ty - u.y) * lerp;
+          }
+          u.walkPhase = (u.walkPhase || 0) + dt * 9;
+        }
+      }
+    }
 
     // Alive local player revives downed teammate on touch (1 revive limit per player)
     if (!p.dead && rp.dead && (rp.revivesUsed || 0) < 1 && Math.hypot(rp.x - p.x, rp.y - p.y) < 42) {
@@ -2370,9 +2419,9 @@ function syncMultiplayer(dt) {
     }
   }
 
-  // Send local player state @ 20Hz
+  // Send local player state @ 15Hz
   state.multi.playerSyncTimer += dt;
-  if (state.multi.playerSyncTimer >= 0.05) {
+  if (state.multi.playerSyncTimer >= 0.066) {
     state.multi.playerSyncTimer = 0;
     multiClient.relay({
       t: 'p',
@@ -2391,35 +2440,56 @@ function syncMultiplayer(dt) {
       dead: p.dead ? 1 : 0,
       ru: p.revivesUsed || 0,
       al: state.allies.map((a) => [Math.round(a.x), Math.round(a.y), +(a.aimAngle || 0).toFixed(2)]),
+      so: state.specOpsList.map((s) => [
+        s.phase,
+        Math.round(s.lzX),
+        Math.round(s.lzY),
+        Math.round(s.heliX || 0),
+        Math.round(s.heliY || 0),
+        +(s.heliAngle || 0).toFixed(2),
+        (s.units || []).map((u) => [Math.round(u.x), Math.round(u.y), +(u.aimAngle || 0).toFixed(2)]),
+      ]),
     });
   }
 
-  // Host broadcasts world snapshot @ ~15Hz (prioritize zombies closest to any player)
+  // Host broadcasts world snapshot @ 10Hz (only bosses + zombies within 900px of any alive player, max 120)
   if (state.multi.isHost) {
     state.multi.worldSyncTimer += dt;
-    if (state.multi.worldSyncTimer >= 0.066) {
+    if (state.multi.worldSyncTimer >= 0.1) {
       state.multi.worldSyncTimer = 0;
       const alivePlayers = [];
       if (!p.dead) alivePlayers.push(p);
       for (const rp of state.remotePlayers.values()) {
         if (!rp.dead) alivePlayers.push(rp);
       }
-      let zombiesToSend = state.zombies;
-      if (state.zombies.length > 260 && alivePlayers.length > 0) {
-        zombiesToSend = [...state.zombies]
-          .sort((a, b) => {
-            if (a.isBoss !== b.isBoss) return a.isBoss ? -1 : 1;
-            let da = Infinity;
-            let db = Infinity;
-            for (const pl of alivePlayers) {
-              const d1 = (a.x - pl.x) * (a.x - pl.x) + (a.y - pl.y) * (a.y - pl.y);
-              const d2 = (b.x - pl.x) * (b.x - pl.x) + (b.y - pl.y) * (b.y - pl.y);
-              if (d1 < da) da = d1;
-              if (d2 < db) db = d2;
-            }
-            return da - db;
-          })
-          .slice(0, 260);
+      const VIEW_RANGE_SQ = 900 * 900;
+      const MAX_SYNC_ZOMBIES = 120;
+      let zombiesToSend = [];
+      if (alivePlayers.length > 0) {
+        const candidates = [];
+        for (const z of state.zombies) {
+          let minSq = Infinity;
+          for (const pl of alivePlayers) {
+            const dx = z.x - pl.x;
+            const dy = z.y - pl.y;
+            const sq = dx * dx + dy * dy;
+            if (sq < minSq) minSq = sq;
+          }
+          if (z.isBoss || minSq <= VIEW_RANGE_SQ) {
+            candidates.push({ z, minSq });
+          }
+        }
+        if (candidates.length > MAX_SYNC_ZOMBIES) {
+          candidates.sort((a, b) => {
+            if (a.z.isBoss !== b.z.isBoss) return a.z.isBoss ? -1 : 1;
+            return a.minSq - b.minSq;
+          });
+          zombiesToSend = candidates.slice(0, MAX_SYNC_ZOMBIES).map((c) => c.z);
+        } else {
+          zombiesToSend = candidates.map((c) => c.z);
+        }
+      } else {
+        zombiesToSend = state.zombies.slice(0, MAX_SYNC_ZOMBIES);
       }
       const zSlice = zombiesToSend.map((z) => {
         if (!z.id) z.id = state.nextEntityId++;
@@ -2490,12 +2560,12 @@ function syncMultiplayer(dt) {
       });
     }
   } else {
-    // Guest smoothly interpolates zombie positions toward Host snapshot
+    // Guest smoothly interpolates zombie positions toward Host 10Hz snapshot
+    const zLerp = Math.min(1, dt * 11);
     for (const z of state.zombies) {
       if (z.tx !== undefined) {
-        const lerp = Math.min(1, dt * 14);
-        z.x += (z.tx - z.x) * lerp;
-        z.y += (z.ty - z.y) * lerp;
+        z.x += (z.tx - z.x) * zLerp;
+        z.y += (z.ty - z.y) * zLerp;
       }
       z.wobble += dt * 6;
       if (z.hitFlash > 0) z.hitFlash -= dt;
@@ -5296,20 +5366,30 @@ function render() {
   }
 
   // Spec-Ops LZ & Fixed/Mobile Squad Members (Multiple squads supported)
-  for (const so of state.specOpsList) {
-    const lzx = toScreenX(so.lzX);
-    const lzy = toScreenY(so.lzY);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(132, 204, 22, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.arc(lzx, lzy, 44, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+  const renderSpecOpsList = (list) => {
+    for (const so of list) {
+      const lzx = toScreenX(so.lzX);
+      const lzy = toScreenY(so.lzY);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(132, 204, 22, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(lzx, lzy, 44, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
 
-    for (const u of so.units) {
-      drawSpecOps(u, toScreenX(u.x), toScreenY(u.y));
+      for (const u of so.units) {
+        drawSpecOps(u, toScreenX(u.x), toScreenY(u.y));
+      }
+    }
+  };
+  renderSpecOpsList(state.specOpsList);
+  if (state.remotePlayers && state.remotePlayers.size > 0) {
+    for (const rp of state.remotePlayers.values()) {
+      if (rp.specOpsList && rp.specOpsList.length > 0) {
+        renderSpecOpsList(rp.specOpsList);
+      }
     }
   }
 
@@ -5409,9 +5489,19 @@ function render() {
   drawItemIndicators(toScreenX, toScreenY, effW, effH);
 
   // Chinook Helicopters (Flying above Fog)
-  for (const so of state.specOpsList) {
-    if (so.phase === 'drop_in' || so.phase === 'drop_out' || so.phase === 'extract_in' || so.phase === 'extract_out') {
-      drawChinook(toScreenX(so.heliX), toScreenY(so.heliY), so.heliAngle);
+  const renderChinooks = (list) => {
+    for (const so of list) {
+      if (so.phase === 'drop_in' || so.phase === 'drop_out' || so.phase === 'extract_in' || so.phase === 'extract_out') {
+        drawChinook(toScreenX(so.heliX), toScreenY(so.heliY), so.heliAngle);
+      }
+    }
+  };
+  renderChinooks(state.specOpsList);
+  if (state.remotePlayers && state.remotePlayers.size > 0) {
+    for (const rp of state.remotePlayers.values()) {
+      if (rp.specOpsList && rp.specOpsList.length > 0) {
+        renderChinooks(rp.specOpsList);
+      }
     }
   }
   for (const rf of state.reinforcements) {
