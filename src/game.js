@@ -309,6 +309,7 @@ function createInitialState() {
       enabled: false,
       isHost: false,
       myId: null,
+      playerCount: 1,
       playerSyncTimer: 0,
       worldSyncTimer: 0,
     },
@@ -588,7 +589,7 @@ function renderMultiRoom(room) {
   }
   if (multiEntryView) multiEntryView.classList.add('hidden');
   if (multiRoomView) multiRoomView.classList.remove('hidden');
-  if (multiRoomCodeEl) multiRoomCodeEl.textContent = room.code;
+  if (multiRoomCodeEl) multiRoomCodeEl.textContent = `${room.code} (${(room.players || []).length}/4명)`;
 
   const isHost = typeof multiClient !== 'undefined' && room.hostId === multiClient.myId;
   if (multiMapSelect) {
@@ -779,6 +780,7 @@ function startGame() {
     state.multi.isHost = multiClient.isHost;
     state.multi.myId = multiClient.myId;
     const players = room.players || [];
+    state.multi.playerCount = Math.max(1, Math.min(4, players.length));
     players.forEach((pl, idx) => {
       const offsetX = (idx - (players.length - 1) / 2) * 56;
       if (pl.id === multiClient.myId) {
@@ -830,6 +832,10 @@ function startGame() {
   shareFeedback.classList.add('hidden');
   if (!state.multi.enabled || state.multi.isHost) {
     spawnInitialItems();
+  }
+  if (state.multi.enabled && state.multi.playerCount > 1) {
+    const defBonus = (state.multi.playerCount - 1) * 15;
+    showToast(`🛡️ ${state.multi.playerCount}인 협동전! (좀비 방어력 +${defBonus}%)`, 3.0);
   }
   lastFrameTime = performance.now();
 }
@@ -1406,6 +1412,16 @@ function spawnZombie() {
   const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(45 + state.difficultyRatio * 655));
   if (state.zombies.length >= maxZombies) return;
 
+  // 멀티플레이 시 살아있는 모든 팀원(방장+게스트) 주변에 고르게 좀비 스폰
+  const anchors = [];
+  if (!p.dead) anchors.push(p);
+  if (state.multi && state.multi.enabled) {
+    for (const rp of state.remotePlayers.values()) {
+      if (!rp.dead) anchors.push(rp);
+    }
+  }
+  if (anchors.length === 0) anchors.push(p);
+
   // 훨씬 넓은 반경에서 사방으로 리스폰 (시야 안개 밖 180~620px)
   const spawnDist = state.visionOuter + randRange(180, 620);
 
@@ -1415,28 +1431,31 @@ function spawnZombie() {
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
+    const anchor = anchors[Math.floor(Math.random() * anchors.length)];
     const type = pickZombieType();
     let zx = 0;
     let zy = 0;
     let valid = false;
     for (let attempt = 0; attempt < 8; attempt++) {
       let angle;
-      if (attempt < 5 && p.isMoving && Math.random() < 0.55) {
+      if (attempt < 5 && anchor.isMoving && Math.random() < 0.55) {
         // 이동 중일 때 절반 이상은 진행 방향 전방(±10°~±85°)에서 출현!
         const side = Math.random() < 0.5 ? 1 : -1;
-        angle = p.moveAngle + side * randRange(tinyFrontGap, 1.48);
+        angle = anchor.moveAngle + side * randRange(tinyFrontGap, 1.48);
       } else {
         angle = randRange(0, Math.PI * 2);
       }
       const dist = attempt < 6 ? spawnDist : randRange(520, 980);
-      const candX = p.x + Math.cos(angle) * dist;
-      const candY = p.y + Math.sin(angle) * dist;
-      if (isPointWalkable(candX, candY, type.radius + 2)) {
-        zx = candX;
-        zy = candY;
-        valid = true;
-        break;
-      }
+      const candX = anchor.x + Math.cos(angle) * dist;
+      const candY = anchor.y + Math.sin(angle) * dist;
+      if (!isPointWalkable(candX, candY, type.radius + 2)) continue;
+      // 다른 팀원 바로 눈앞(340px 이내)에는 스폰되지 않도록 보호
+      const tooCloseToAnyPlayer = anchors.some((a) => Math.hypot(candX - a.x, candY - a.y) < 340);
+      if (tooCloseToAnyPlayer) continue;
+      zx = candX;
+      zy = candY;
+      valid = true;
+      break;
     }
     if (!valid) continue;
 
@@ -1879,6 +1898,9 @@ function triggerNuke() {
     maxLife: 3.4,
   });
   explodeAt(p.x, p.y, 900, 99999, true);
+  if (state.multi && state.multi.enabled && state.multi.isHost && typeof multiClient !== 'undefined') {
+    multiClient.relay({ t: 'ev', sub: 'nuke_boom', x: Math.round(p.x), y: Math.round(p.y) });
+  }
   showToast('☢️ 핵폭탄 투하! 10초간 좀비가 나타나지 않습니다!', 3.8);
   addFloatingText(p.x, p.y - 34, '☢️ NUCLEAR STRIKE!', '#fde047');
 }
@@ -2001,6 +2023,50 @@ function handleMultiRelay(msg) {
     return;
   }
 
+  if (t === 'ev') {
+    const who = payload.who || '팀원';
+    if (payload.sub === 'nuke') {
+      state.nukeCountdownTimer = 10.0;
+      state.nukeBeepSec = 10;
+      sound.playTone({ freq: 720, endFreq: 520, duration: 0.16, type: 'sine', gain: 0.1 });
+      showToast(`☢️ ${who}님이 핵폭탄을 획득했습니다! 10초 뒤 대폭발!`, 3.5);
+      addFloatingText(state.player.x, state.player.y - 34, `☢️ ${who} NUKE!`, '#fde047');
+    } else if (payload.sub === 'nuke_boom') {
+      state.nukePeaceTimer = NUKE_PEACE_DURATION;
+      state.flashColor = '#fef9c3';
+      state.flashAlpha = 0.92;
+      const nx = payload.x ?? state.player.x;
+      const ny = payload.y ?? state.player.y;
+      state.nukeEffects.push({ x: nx, y: ny, life: 3.4, maxLife: 3.4 });
+      addShake(24, 0.75);
+      sound.playNuke();
+      showToast('☢️ 핵폭탄 투하! 10초간 좀비가 나타나지 않습니다!', 3.8);
+    } else if (payload.sub === 'bomb') {
+      const bx = payload.x ?? state.player.x;
+      const by = payload.y ?? state.player.y;
+      state.flashColor = '#fed7aa';
+      state.flashAlpha = 0.45;
+      if (state.multi.isHost) {
+        explodeAt(bx, by, BOMB_BLAST_RADIUS, 9999, false);
+      } else {
+        state.rings.push({ x: bx, y: by, radius: 22, maxRadius: BOMB_BLAST_RADIUS, life: 0.45, maxLife: 0.45, color: '#fb923c' });
+        sound.playExplosion();
+      }
+      showToast(`💣 ${who}님이 폭탄을 터뜨렸습니다!`, 2.4);
+    } else if (payload.sub === 'cooldown') {
+      if (state.multi.isHost) {
+        state.difficultyTime = Math.max(0, state.difficultyTime - DIFFICULTY_STEP_SECONDS);
+        state.difficultyRatio = clamp(state.difficultyTime / MAX_DIFFICULTY_TIME, 0, 1);
+        state.level = Math.max(1, Math.min(MAX_DIFFICULTY_LEVEL, 1 + Math.floor(state.difficultyTime / DIFFICULTY_STEP_SECONDS)));
+      }
+      sound.playPickup('heal');
+      showToast(`❄️ ${who}님이 위협 레벨을 1단계 낮췄습니다!`, 2.5);
+    } else if (payload.sub === 'item') {
+      showToast(`${payload.icon || '📦'} ${who}님이 ${payload.label || '아이템'} 획득!`, 2.0);
+    }
+    return;
+  }
+
   if (t === 'w' && !state.multi.isHost) {
     state.elapsed = payload.el ?? state.elapsed;
     state.level = payload.lv ?? state.level;
@@ -2008,6 +2074,13 @@ function handleMultiRelay(msg) {
     state.score = payload.sc ?? state.score;
     state.kills = payload.kl ?? state.kills;
     state.bossActive = !!payload.ba;
+    if (payload.nc !== undefined) state.nukeCountdownTimer = payload.nc;
+    if (payload.np !== undefined) state.nukePeaceTimer = payload.np;
+    if (payload.bc !== undefined) state.bossCooldownTimer = payload.bc;
+    if (payload.baT !== undefined) {
+      state.bossAlarmTimer = payload.baT;
+      if (bossAlarmOverlay) bossAlarmOverlay.classList.toggle('hidden', payload.baT <= 0);
+    }
 
     if (Array.isArray(payload.z)) {
       const existingById = new Map();
@@ -2136,13 +2209,48 @@ function syncMultiplayer(dt) {
     });
   }
 
-  // Host broadcasts world snapshot @ ~15Hz
+  // Host broadcasts world snapshot @ ~15Hz (prioritize zombies closest to any player)
   if (state.multi.isHost) {
     state.multi.worldSyncTimer += dt;
     if (state.multi.worldSyncTimer >= 0.066) {
       state.multi.worldSyncTimer = 0;
-      const zSlice = state.zombies.slice(0, 140).map((z) => {
+      const alivePlayers = [];
+      if (!p.dead) alivePlayers.push(p);
+      for (const rp of state.remotePlayers.values()) {
+        if (!rp.dead) alivePlayers.push(rp);
+      }
+      let zombiesToSend = state.zombies;
+      if (state.zombies.length > 260 && alivePlayers.length > 0) {
+        zombiesToSend = [...state.zombies]
+          .sort((a, b) => {
+            if (a.isBoss !== b.isBoss) return a.isBoss ? -1 : 1;
+            let da = Infinity;
+            let db = Infinity;
+            for (const pl of alivePlayers) {
+              const d1 = (a.x - pl.x) * (a.x - pl.x) + (a.y - pl.y) * (a.y - pl.y);
+              const d2 = (b.x - pl.x) * (b.x - pl.x) + (b.y - pl.y) * (b.y - pl.y);
+              if (d1 < da) da = d1;
+              if (d2 < db) db = d2;
+            }
+            return da - db;
+          })
+          .slice(0, 260);
+      }
+      const zSlice = zombiesToSend.map((z) => {
         if (!z.id) z.id = state.nextEntityId++;
+        if (z.isBoss) {
+          return [
+            z.id,
+            Math.round(z.x),
+            Math.round(z.y),
+            z.typeId || 'normal',
+            Math.round(z.hp),
+            Math.round(z.maxHp),
+            1,
+            z.bossVariant || '',
+            z.bossTitle || '',
+          ];
+        }
         return [
           z.id,
           Math.round(z.x),
@@ -2150,9 +2258,6 @@ function syncMultiplayer(dt) {
           z.typeId || 'normal',
           Math.round(z.hp),
           Math.round(z.maxHp),
-          z.isBoss ? 1 : 0,
-          z.bossVariant || '',
-          z.bossTitle || '',
         ];
       });
       const pSlice = state.pickups.map((it) => {
@@ -2178,6 +2283,10 @@ function syncMultiplayer(dt) {
         sc: state.score,
         kl: state.kills,
         ba: state.bossActive ? 1 : 0,
+        nc: +state.nukeCountdownTimer.toFixed(1),
+        np: +state.nukePeaceTimer.toFixed(1),
+        bc: +state.bossCooldownTimer.toFixed(1),
+        baT: +state.bossAlarmTimer.toFixed(1),
         z: zSlice,
         p: pSlice,
       });
@@ -2207,7 +2316,9 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false, canCorpse =
     }
     return;
   }
-  z.hp -= amount;
+  const extraPlayers = Math.max(0, ((state.multi && state.multi.enabled ? state.multi.playerCount : 1) || 1) - 1);
+  const effectiveDmg = (extraPlayers > 0 && amount < 9000) ? amount / (1 + extraPlayers * 0.15) : amount;
+  z.hp -= effectiveDmg;
   z.hitFlash = 0.1;
   if (!silent) sound.playBulletImpact();
   const knockMult = z.isBoss ? 0.08 : 1;
@@ -2754,6 +2865,19 @@ function fireTankCannon() {
 // Pickup Collection
 function collectPickup(item) {
   const p = state.player;
+  if (state.multi && state.multi.enabled && typeof multiClient !== 'undefined') {
+    const me = multiClient.room?.players?.find((pl) => pl.id === multiClient.myId);
+    const who = me?.name || '동료';
+    if (item.sub === 'nuke') {
+      multiClient.relay({ t: 'ev', sub: 'nuke', who, x: Math.round(p.x), y: Math.round(p.y) });
+    } else if (item.sub === 'bomb') {
+      multiClient.relay({ t: 'ev', sub: 'bomb', who, x: Math.round(p.x), y: Math.round(p.y) });
+    } else if (item.sub === 'cooldown') {
+      multiClient.relay({ t: 'ev', sub: 'cooldown', who });
+    } else {
+      multiClient.relay({ t: 'ev', sub: 'item', who, icon: item.icon || '📦', label: item.label || item.sub });
+    }
+  }
   if (state.usedItems) {
     const existing = state.usedItems.find((u) => u.sub === item.sub && u.kind === item.kind);
     if (existing) {
@@ -3584,7 +3708,7 @@ function update(dt) {
       state.nukeBeepSec = secCeil;
       sound.playTone({ freq: 920, endFreq: 860, duration: 0.08, type: 'square', gain: 0.07 });
     }
-    if (state.nukeCountdownTimer <= 0) {
+    if (isSimHost && state.nukeCountdownTimer <= 0) {
       triggerNuke();
     }
   }
