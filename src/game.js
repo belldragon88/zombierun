@@ -4024,20 +4024,20 @@ function update(dt) {
               prevY: d.y,
               vx: Math.cos(ang) * 580,
               vy: Math.sin(ang) * 580,
-              damage: 56,
-              rangeLeft: 420,
-              radius: 6.5,
+              damage: 28,
+              rangeLeft: 400,
+              radius: 5.5,
               color: '#fb923c',
-              knockback: 140,
+              knockback: 95,
               pierceLeft: 1,
               isFlame: false,
               isCannon: true,
-              blastRadius: 72,
+              blastRadius: 52,
               bypassBuildings: true,
               hitIds: new Set(),
             });
             sound.playShoot('rocket');
-            d.fireTimer = 0.95;
+            d.fireTimer = 1.35;
           } else if (d.type === 'lightning') {
             // 라이트닝 드론: 플레이어 체인라이트닝보다 살짝 약한 4연쇄 전기 공격 (건물 무시)
             const hitSet = new Set();
