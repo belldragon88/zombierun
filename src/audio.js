@@ -22,7 +22,7 @@ class SoundEngine {
     // BGM Sequencer state (32-bar / 512-step Doom 1 E1M1 inspired multi-section arrangement)
     this.bgmPlaying = false;
     this.bgmPaused = false;
-    this.bgmMode = 'normal'; // 'normal' | 'boss' | 'nuke'
+    this.bgmMode = 'normal'; // 'menu' | 'normal' | 'boss' | 'nuke'
     this.bgmTimer = null;
     this.bgmStep = 0;
     this.nextNoteTime = 0;
@@ -171,7 +171,7 @@ class SoundEngine {
       return;
     }
 
-    const bpm = this.bgmMode === 'boss' ? 172 : this.bgmMode === 'nuke' ? 108 : 156;
+    const bpm = this.bgmMode === 'menu' ? 88 : this.bgmMode === 'boss' ? 172 : this.bgmMode === 'nuke' ? 108 : 156;
     const stepDur = 60 / bpm / 4; // 16th note duration
     const lookAhead = 0.14;
 
@@ -187,12 +187,68 @@ class SoundEngine {
     }
   }
 
+  _playMenuSuspenseStep(bar, s, t, stepDur) {
+    // DOOM (1993) E1M5 "Suspense" inspired dark ambient synth arrangement (E Phrygian / E Minor)
+    const E2 = 82.41, F2 = 87.31, G2 = 98.00, A2 = 110.00, B2 = 123.47, C3 = 130.81, D3 = 146.83, Eb3 = 155.56, E3 = 164.81;
+    const F3 = 174.61, G3 = 196.00, A3 = 220.00, B3 = 246.94, C4 = 261.63, D4 = 293.66, Eb4 = 311.13, E4 = 329.63, F4 = 349.23, G4 = 392.00;
+
+    const section = Math.floor(bar / 8); // 0..3
+    const b = bar % 8;
+
+    // 1. Deep brooding pad & sub-bass pulse
+    if (s === 0) {
+      const rootProgression = [E2, E2, F2, E2, G2, F2, Eb3 * 0.5, E2];
+      const padFreq = rootProgression[b];
+      this._bgmPad(padFreq, t, stepDur * 15.5, 0.24);
+    }
+    if (s === 0 || s === 8 || (section >= 1 && s === 12)) {
+      const bassNotes = [E2, E2, F2, E2, G2, F2, D3 * 0.5, B2 * 0.5];
+      this._bgmBass(bassNotes[b], t, stepDur * 3.5, s === 0 ? 0.34 : 0.2);
+    }
+
+    // 2. Haunting sparse arpeggio / electric piano motif
+    const arpA = [E3, null, G3, null, B3, null, C4, null, B3, null, G3, null, E3, null, F3, null];
+    const arpB = [F3, null, A3, null, C4, null, D4, null, C4, null, A3, null, F3, null, E3, null];
+    const arpC = [E3, null, G3, null, Eb4, null, B3, null, G3, null, B3, null, Eb4, null, E4, null];
+    const pattern = (b === 2 || b === 5) ? arpB : (b === 6 ? arpC : arpA);
+    const note = pattern[s];
+    if (note) {
+      this._bgmLead(note, t, stepDur * 2.8, section >= 2 ? 0.11 : 0.085);
+    }
+
+    // 3. High eerie melody in sections 1 & 3
+    if (section === 1 || section === 3) {
+      const melodyBar = b % 4;
+      const mel = [
+        [E4, null, null, null, G4, null, null, null, F4, null, null, null, E4, null, null, null],
+        [D4, null, null, null, B3, null, null, null, C4, null, null, null, B3, null, null, null],
+        [E4, null, null, null, Eb4, null, null, null, B3, null, null, null, G3, null, null, null],
+        [A3, null, null, null, F3, null, null, null, E3, null, null, null, null, null, null, null],
+      ][melodyBar];
+      if (mel[s]) {
+        this._bgmLead(mel[s], t, stepDur * 4.5, 0.095);
+      }
+    }
+
+    // 4. Slow suspenseful heartbeat drums (enters softly in section 1+)
+    if (section >= 1 || b >= 4) {
+      if (s === 0 || s === 10) this._bgmKick(t, 0.28);
+      if (s === 8) this._bgmSnare(t, 0.14);
+      if (s % 4 === 2) this._bgmHat(t, 0.045);
+    }
+  }
+
   _playBgmStep(step, t, stepDur) {
     const E2 = 82.41, F2 = 87.31, G2 = 98.00, A2 = 110.00, Bb2 = 116.54, B2 = 123.47, C3 = 130.81, D3 = 146.83, Eb3 = 155.56, E3 = 164.81;
     const F3 = 174.61, G3 = 196.00, A3 = 220.00, Bb3 = 233.08, B3 = 246.94, C4 = 261.63, D4 = 293.66, E4 = 329.63, F4 = 349.23, G4 = 392.00;
 
     const bar = Math.floor(step / 16); // 0..31
     const s = step % 16;
+
+    if (this.bgmMode === 'menu') {
+      this._playMenuSuspenseStep(bar, s, t, stepDur);
+      return;
+    }
 
     if (this.bgmMode === 'nuke') {
       if (s === 0) {

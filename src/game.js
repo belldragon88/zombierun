@@ -401,6 +401,10 @@ function closeIntro() {
   if (introOverlay) {
     introOverlay.classList.add('hidden');
   }
+  if (gameState === 'start') {
+    sound.init();
+    sound.startBgm('menu');
+  }
 }
 
 function initIntro() {
@@ -501,6 +505,21 @@ function initStudioSplash() {
 }
 
 initStudioSplash();
+
+// Unlock & start menu BGM (DOOM Suspense) on first user interaction while on start screen
+const ensureMenuBgm = () => {
+  if (gameState === 'start' && !isIntroOpen()) {
+    const splash = document.getElementById('studio-splash');
+    if (!splash || splash.classList.contains('hidden')) {
+      sound.init();
+      if (!sound.bgmPlaying || sound.bgmMode !== 'menu') {
+        sound.startBgm('menu');
+      }
+    }
+  }
+};
+window.addEventListener('pointerdown', ensureMenuBgm);
+window.addEventListener('keydown', ensureMenuBgm);
 
 // Input Handling (Keyboard + Touch)
 window.addEventListener('keydown', (e) => {
@@ -1068,8 +1087,9 @@ function goToStartScreen() {
   if (typeof multiClient !== 'undefined' && multiClient.room) {
     multiClient.leaveRoom();
   }
-  sound.stopBgm();
+  sound.init();
   sound.playUiClick();
+  sound.startBgm('menu');
   gameState = 'start';
   state = null;
   gameoverScreen.classList.add('hidden');
