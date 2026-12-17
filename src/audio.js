@@ -26,6 +26,7 @@ class SoundEngine {
     this.bgmTimer = null;
     this.bgmStep = 0;
     this.nextNoteTime = 0;
+    this._sirenState = null;
   }
 
   init() {
@@ -762,6 +763,108 @@ class SoundEngine {
   playUiClick() {
     if (this.muted || !this.ctx) return;
     this.playTone({ freq: 640, endFreq: 420, duration: 0.04, type: 'triangle', gain: 0.05 });
+  }
+
+  playRockAndRollVoice() {
+    if (this.muted) return;
+    this.init();
+    // Punchy rock power-chord sting
+    if (this.ctx) {
+      this.playTone({ delay: 0.0, freq: 164.81, endFreq: 164.81, duration: 0.22, type: 'sawtooth', gain: 0.14 });
+      this.playTone({ delay: 0.0, freq: 246.94, endFreq: 246.94, duration: 0.22, type: 'sawtooth', gain: 0.11 });
+      this.playTone({ delay: 0.14, freq: 196.0, endFreq: 220.0, duration: 0.36, type: 'sawtooth', gain: 0.15 });
+    }
+    // Web Speech API voice shout: "OK, rock and roll!"
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance('Okay, rock and roll!');
+        utter.lang = 'en-US';
+        utter.rate = 1.12;
+        utter.pitch = 1.05;
+        utter.volume = 1.0;
+        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const enVoice = voices.find((v) => /^en/i.test(v.lang));
+        if (enVoice) utter.voice = enVoice;
+        window.speechSynthesis.speak(utter);
+      }
+    } catch {}
+  }
+
+  stopAirRaidSiren() {
+    if (!this._sirenState) return;
+    const { osc1, osc2, gain } = this._sirenState;
+    this._sirenState = null;
+    try {
+      if (this.ctx && gain) {
+        const now = this.ctx.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setTargetAtTime(0.0001, now, 0.05);
+      }
+      setTimeout(() => {
+        try { osc1.stop(); } catch {}
+        try { osc2.stop(); } catch {}
+      }, 150);
+    } catch {}
+  }
+
+  playAirRaidSiren(duration = 9.8) {
+    this.init();
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    this.stopAirRaidSiren();
+
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime + 0.02;
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    // Dual detuned sawtooth waves through warm horn bandpass/lowpass filter
+    osc1.type = 'sawtooth';
+    osc2.type = 'sawtooth';
+    osc2.detune.setValueAtTime(9, t0);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(620, t0);
+    filter.Q.setValueAtTime(1.1, t0);
+
+    // Classic civil defense air-raid siren wail sweeps over ~9.8s
+    osc1.frequency.setValueAtTime(240, t0);
+    osc2.frequency.setValueAtTime(240, t0);
+    const cycles = [
+      { up: 2.1, down: 3.6, peak: 690, low: 250 },
+      { up: 5.5, down: 7.2, peak: 720, low: 260 },
+      { up: 8.8, down: duration, peak: 740, low: 220 },
+    ];
+    for (const c of cycles) {
+      osc1.frequency.exponentialRampToValueAtTime(c.peak, t0 + c.up);
+      osc2.frequency.exponentialRampToValueAtTime(c.peak, t0 + c.up);
+      osc1.frequency.exponentialRampToValueAtTime(c.low, t0 + Math.min(duration, c.down));
+      osc2.frequency.exponentialRampToValueAtTime(c.low, t0 + Math.min(duration, c.down));
+    }
+
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(0.14, t0 + 0.45);
+    gain.gain.setValueAtTime(0.14, t0 + Math.max(0.5, duration - 0.55));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc1.start(t0);
+    osc2.start(t0);
+    osc1.stop(t0 + duration + 0.05);
+    osc2.stop(t0 + duration + 0.05);
+
+    this._sirenState = { osc1, osc2, gain };
+    osc1.onended = () => {
+      if (this._sirenState && this._sirenState.osc1 === osc1) {
+        this._sirenState = null;
+      }
+    };
   }
 }
 

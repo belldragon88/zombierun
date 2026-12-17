@@ -230,7 +230,7 @@ function createInitialState() {
   return {
     elapsed: 0,
     openingFadeTimer: 0.65,
-    openingBannerTimer: 2.15,
+    openingBannerTimer: 3.45,
     dyingTimer: 0,
     difficultyTime: 0,
     score: 0,
@@ -1080,6 +1080,7 @@ function startGame() {
   if (!state.multi.enabled || state.multi.isHost) {
     spawnInitialItems();
   }
+  sound.playRockAndRollVoice();
   if (state.player.characterId === 'jjwfly') {
     showToast('💪 HIDDEN HERO [JJWFLY] 출격! (근육질 · 쌍기관총)', 3.2);
   }
@@ -1095,6 +1096,7 @@ function goToStartScreen() {
     multiClient.leaveRoom();
   }
   sound.init();
+  sound.stopAirRaidSiren();
   sound.playUiClick();
   sound.startBgm('menu');
   gameState = 'start';
@@ -1353,6 +1355,7 @@ function triggerGameOver() {
   if (gameState === 'dying' || gameState === 'gameover') return;
   gameState = 'dying';
   state.dyingTimer = 0;
+  sound.stopAirRaidSiren();
   sound.stopBgm();
   sound.playGameOver();
   hud.classList.add('hidden');
@@ -2179,13 +2182,14 @@ function startNukeCountdown() {
   }
   state.nukeCountdownTimer = 10.0;
   state.nukeBeepSec = 10;
-  sound.playTone({ freq: 720, endFreq: 520, duration: 0.16, type: 'sine', gain: 0.1 });
+  sound.playAirRaidSiren(9.8);
   showToast('☢️ 핵폭탄 투하 요청! 10초 뒤 대폭발이 일어납니다!', 3.2);
   addFloatingText(p.x, p.y - 34, '☢️ NUKE IN 10s!', '#fde047');
 }
 
 function triggerNuke() {
   const p = state.player;
+  sound.stopAirRaidSiren();
   state.nukePeaceTimer = NUKE_PEACE_DURATION;
   state.flashColor = '#fef9c3';
   state.flashAlpha = 0.92;
@@ -2424,10 +2428,11 @@ function handleMultiRelay(msg) {
     if (payload.sub === 'nuke') {
       state.nukeCountdownTimer = 10.0;
       state.nukeBeepSec = 10;
-      sound.playTone({ freq: 720, endFreq: 520, duration: 0.16, type: 'sine', gain: 0.1 });
+      sound.playAirRaidSiren(9.8);
       showToast(`☢️ ${who}님이 핵폭탄을 획득했습니다! 10초 뒤 대폭발!`, 3.5);
       addFloatingText(state.player.x, state.player.y - 34, `☢️ ${who} NUKE!`, '#fde047');
     } else if (payload.sub === 'nuke_boom') {
+      sound.stopAirRaidSiren();
       state.nukePeaceTimer = NUKE_PEACE_DURATION;
       state.flashColor = '#fef9c3';
       state.flashAlpha = 0.92;
@@ -5950,12 +5955,12 @@ function render() {
     ctx.restore();
   }
   if (state.openingBannerTimer > 0 && state.openingFadeTimer <= 0.3) {
-    const dur = 1.65;
+    const dur = 3.0;
     const rem = clamp(state.openingBannerTimer, 0, dur);
     const prog = 1 - rem / dur; // 0 -> 1
-    const slam = prog < 0.18 ? 1.85 - (prog / 0.18) * 0.85 : 1 + Math.sin(prog * 14) * 0.03;
-    const alpha = rem < 0.35 ? rem / 0.35 : Math.min(1, prog / 0.12);
-    const shakeAmt = prog < 0.28 ? (1 - prog / 0.28) * 5 : 0;
+    const slam = prog < 0.12 ? 1.9 - (prog / 0.12) * 0.9 : 1 + Math.sin(prog * 18) * 0.035;
+    const alpha = rem < 0.45 ? rem / 0.45 : Math.min(1, prog / 0.08);
+    const shakeAmt = prog < 0.2 ? (1 - prog / 0.2) * 6 : 0;
     const jx = (Math.random() - 0.5) * shakeAmt;
     const jy = (Math.random() - 0.5) * shakeAmt;
 
