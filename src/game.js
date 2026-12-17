@@ -4705,7 +4705,7 @@ function update(dt) {
         const gx = op.x + g.ox;
         const gy = op.y + g.oy;
         let nearest = null;
-        let minD = 430;
+        let minD = 360;
         for (let j = 0; j < state.zombies.length; j++) {
           const z = state.zombies[j];
           const zd = Math.hypot(z.x - gx, z.y - gy);
@@ -4723,19 +4723,19 @@ function update(dt) {
             y: gy + Math.sin(ang) * 10,
             prevX: gx,
             prevY: gy,
-            vx: Math.cos(ang) * 760,
-            vy: Math.sin(ang) * 760,
-            damage: 36,
-            rangeLeft: 470,
-            radius: 3.8,
+            vx: Math.cos(ang) * 720,
+            vy: Math.sin(ang) * 720,
+            damage: 18,
+            rangeLeft: 400,
+            radius: 3.2,
             color: '#93c5fd',
-            knockback: 38,
+            knockback: 20,
             pierceLeft: 1,
             isFlame: false,
             isCannon: false,
             hitIds: new Set(),
           });
-          g.fireTimer = 0.3;
+          g.fireTimer = 0.5;
         } else {
           g.fireTimer = 0.2;
         }
