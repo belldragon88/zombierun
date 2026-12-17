@@ -1175,3 +1175,44 @@ body {
     padding: 8px 4px;
   }
 }
+
+/* Belldragon Game Studio Splash & Footer */
+.studio-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  cursor: pointer;
+}
+
+.studio-splash.is-visible {
+  opacity: 1;
+}
+
+.studio-splash.hidden {
+  display: none !important;
+}
+
+.studio-splash-img {
+  max-height: 88vh;
+  max-width: 90vw;
+  aspect-ratio: 9 / 16;
+  object-fit: contain;
+  border-radius: 12px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.studio-footer {
+  margin-top: 14px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(148, 163, 184, 0.72);
+  text-align: center;
+}

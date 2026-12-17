@@ -301,7 +301,11 @@ function createInitialState() {
       walkPhase: 0,
       dead: false,
       revivesUsed: 0,
+      chatText: '',
+      chatTimer: 0,
     },
+    chatWheelOpen: false,
+    chatWheelHover: -1,
 
     nextEntityId: 1,
     remotePlayers: new Map(),
@@ -455,7 +459,48 @@ function initIntro() {
   }
 }
 
-initIntro();
+function initStudioSplash() {
+  const splash = document.getElementById('studio-splash');
+  const appVerEl = document.getElementById('app-version');
+  if (appVerEl && typeof window.GAME_CLIENT_VERSION === 'string') {
+    appVerEl.textContent = window.GAME_CLIENT_VERSION;
+  }
+  const hasInvite = new URLSearchParams(window.location.search).get('room');
+  if (!splash || hasInvite) {
+    if (splash) splash.classList.add('hidden');
+    initIntro();
+    return;
+  }
+
+  if (introVideo) {
+    try { introVideo.pause(); } catch {}
+  }
+
+  let finished = false;
+  const finishSplash = () => {
+    if (finished) return;
+    finished = true;
+    splash.classList.remove('is-visible');
+    setTimeout(() => {
+      splash.classList.add('hidden');
+      initIntro();
+    }, 700);
+  };
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      splash.classList.add('is-visible');
+    });
+  });
+
+  const holdTimer = setTimeout(finishSplash, 2100);
+  splash.addEventListener('click', () => {
+    clearTimeout(holdTimer);
+    finishSplash();
+  });
+}
+
+initStudioSplash();
 
 // Input Handling (Keyboard + Touch)
 window.addEventListener('keydown', (e) => {
@@ -488,12 +533,103 @@ window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
 });
 
+const QUICK_CHAT_OPTIONS = [
+  { text: '따라와!', startDeg: -165, endDeg: -115, color: '#38bdf8' },
+  { text: '오예!', startDeg: -115, endDeg: -65, color: '#facc15' },
+  { text: '안녕!', startDeg: -65, endDeg: -15, color: '#4ade80' },
+];
+
+function getCanvasLogicalPos(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const vs = typeof getViewScale === 'function' ? getViewScale() : 1;
+  return {
+    lx: (clientX - rect.left) / vs,
+    ly: (clientY - rect.top) / vs,
+    effW: rect.width / vs,
+    effH: rect.height / vs,
+  };
+}
+
+function getChatWheelSector(clientX, clientY) {
+  if (!state || !state.player) return { onPlayer: false, sectorIdx: -1 };
+  const { lx, ly, effW, effH } = getCanvasLogicalPos(clientX, clientY);
+  const psx = state.player.x - state.camX + effW * 0.5;
+  const psy = state.player.y - state.camY + effH * 0.5;
+  const dx = lx - psx;
+  const dy = ly - psy;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= 44) return { onPlayer: true, sectorIdx: -1 };
+  if (dist >= 24 && dist <= 112) {
+    const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    for (let i = 0; i < QUICK_CHAT_OPTIONS.length; i++) {
+      const opt = QUICK_CHAT_OPTIONS[i];
+      if (deg >= opt.startDeg && deg <= opt.endDeg) {
+        return { onPlayer: false, sectorIdx: i };
+      }
+    }
+  }
+  return { onPlayer: false, sectorIdx: -1 };
+}
+
+function triggerQuickChat(text) {
+  if (!state || !state.player) return;
+  state.player.chatText = text;
+  state.player.chatTimer = 3.0;
+  state.chatWheelOpen = false;
+  state.chatWheelHover = -1;
+  sound.playUiClick();
+  if (state.multi && state.multi.enabled && typeof multiClient !== 'undefined') {
+    multiClient.relay({ t: 'chat', text });
+  }
+}
+
+function handleChatWheelTap(clientX, clientY) {
+  if (gameState !== 'playing' || !state) return false;
+  const { onPlayer, sectorIdx } = getChatWheelSector(clientX, clientY);
+  if (state.chatWheelOpen) {
+    if (sectorIdx >= 0) {
+      triggerQuickChat(QUICK_CHAT_OPTIONS[sectorIdx].text);
+      return true;
+    }
+    state.chatWheelOpen = false;
+    state.chatWheelHover = -1;
+    return onPlayer;
+  }
+  if (onPlayer) {
+    state.chatWheelOpen = true;
+    state.chatWheelHover = -1;
+    sound.playUiClick();
+    return true;
+  }
+  return false;
+}
+
+canvas.addEventListener('click', (e) => {
+  handleChatWheelTap(e.clientX, e.clientY);
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  if (gameState !== 'playing' || !state || !state.chatWheelOpen) return;
+  const { sectorIdx } = getChatWheelSector(e.clientX, e.clientY);
+  state.chatWheelHover = sectorIdx;
+});
+
 canvas.addEventListener('touchstart', (e) => {
   if (gameState !== 'playing') return;
   const t = e.touches[0];
+  if (state && state.chatWheelOpen) {
+    const { sectorIdx } = getChatWheelSector(t.clientX, t.clientY);
+    if (sectorIdx >= 0) {
+      triggerQuickChat(QUICK_CHAT_OPTIONS[sectorIdx].text);
+      return;
+    }
+  }
   touchControl.active = true;
   touchControl.startX = t.clientX;
   touchControl.startY = t.clientY;
+  touchControl.lastX = t.clientX;
+  touchControl.lastY = t.clientY;
+  touchControl.movedDist = 0;
   touchControl.dx = 0;
   touchControl.dy = 0;
 }, { passive: true });
@@ -504,6 +640,9 @@ canvas.addEventListener('touchmove', (e) => {
   const dx = t.clientX - touchControl.startX;
   const dy = t.clientY - touchControl.startY;
   const dist = Math.hypot(dx, dy);
+  touchControl.lastX = t.clientX;
+  touchControl.lastY = t.clientY;
+  if (dist > (touchControl.movedDist || 0)) touchControl.movedDist = dist;
   if (dist > 8) {
     touchControl.dx = dx / dist;
     touchControl.dy = dy / dist;
@@ -511,6 +650,9 @@ canvas.addEventListener('touchmove', (e) => {
 }, { passive: true });
 
 canvas.addEventListener('touchend', () => {
+  if (touchControl.active && (touchControl.movedDist || 0) < 10) {
+    handleChatWheelTap(touchControl.lastX ?? touchControl.startX, touchControl.lastY ?? touchControl.startY);
+  }
   touchControl.active = false;
   touchControl.dx = 0;
   touchControl.dy = 0;
@@ -590,9 +732,14 @@ function renderMultiRoom(room) {
   }
   if (multiEntryView) multiEntryView.classList.add('hidden');
   if (multiRoomView) multiRoomView.classList.remove('hidden');
-  if (multiRoomCodeEl) multiRoomCodeEl.textContent = `${room.code} (${(room.players || []).length}/4명)`;
+  if (multiRoomCodeEl) multiRoomCodeEl.textContent = `${room.code} (${(room.players || []).length}/3명)`;
 
   const isHost = typeof multiClient !== 'undefined' && room.hostId === multiClient.myId;
+  const hostPlayer = (room.players || []).find((pl) => pl.id === room.hostId);
+  const hostVer = (hostPlayer && hostPlayer.ver) || '';
+  const myVer = typeof window.GAME_CLIENT_VERSION === 'string' ? window.GAME_CLIENT_VERSION : '';
+  const hasVerMismatch = !!hostVer && (room.players || []).some((pl) => (pl.ver || '') !== hostVer);
+
   if (multiMapSelect) {
     multiMapSelect.value = room.map || 'city';
     multiMapSelect.disabled = !isHost;
@@ -607,12 +754,14 @@ function renderMultiRoom(room) {
       const isSlotHost = p.id === room.hostId;
       const icon = CHAR_ICONS[p.char] || '👦';
       const charLabel = CHAR_NAMES[p.char] || p.char;
+      const verMismatch = !!hostVer && (p.ver || '') !== hostVer;
+      const verTag = p.ver ? ` · ${p.ver}` : '';
       slot.innerHTML = `
         <div class="multi-player-info">
           <span class="multi-player-icon">${icon}</span>
           <div>
             <div class="multi-player-name">${isSlotHost ? '👑 ' : ''}${p.name}${isMe ? ' (나)' : ''}</div>
-            <div class="multi-player-char">${charLabel}</div>
+            <div class="multi-player-char">${charLabel}${verTag}${verMismatch ? ' ⚠️ 업데이트 필요' : ''}</div>
           </div>
         </div>
         <span class="multi-ready-tag ${p.ready ? 'ready' : ''}">${isSlotHost ? '방장' : (p.ready ? '준비 완료' : '대기 중')}</span>
@@ -622,15 +771,31 @@ function renderMultiRoom(room) {
   }
 
   const me = (room.players || []).find((p) => typeof multiClient !== 'undefined' && p.id === multiClient.myId);
+  const iAmMismatched = !isHost && !!hostVer && (me ? me.ver !== hostVer : myVer !== hostVer);
+
+  if (iAmMismatched) {
+    const msg = `⚠️ 버전이 맞지 않습니다! (방장: ${hostVer}, 내 버전: ${myVer || '구버전'}) — 페이지를 새로고침해 버전을 업데이트해주세요.`;
+    showMultiError(msg);
+    if (window._lastVerAlertRoom !== room.code) {
+      window._lastVerAlertRoom = room.code;
+      setTimeout(() => alert(msg), 60);
+    }
+  } else if (isHost && hasVerMismatch) {
+    showMultiError('⚠️ 버전이 맞지 않는 팀원이 있어 게임을 시작할 수 없습니다. 팀원에게 새로고침(업데이트)을 요청하세요.');
+  }
+
   if (btnMultiReady) {
     btnMultiReady.classList.toggle('hidden', isHost);
-    btnMultiReady.textContent = me && me.ready ? '준비 취소' : '준비 완료';
+    btnMultiReady.disabled = iAmMismatched;
+    btnMultiReady.textContent = iAmMismatched ? '버전 업데이트 필요' : (me && me.ready ? '준비 취소' : '준비 완료');
   }
   if (btnMultiStart) {
     btnMultiStart.classList.toggle('hidden', !isHost);
     const othersReady = (room.players || []).every((p) => p.id === room.hostId || p.ready);
-    btnMultiStart.disabled = !othersReady;
-    btnMultiStart.textContent = othersReady ? '🚀 게임 시작' : '팀원 준비 대기 중...';
+    btnMultiStart.disabled = !othersReady || hasVerMismatch;
+    btnMultiStart.textContent = hasVerMismatch
+      ? '⚠️ 팀원 버전 업데이트 대기 중'
+      : (othersReady ? '🚀 게임 시작' : '팀원 준비 대기 중...');
   }
 }
 
@@ -743,7 +908,7 @@ if (typeof multiClient !== 'undefined') {
           showToast(`🚪 ${rp.name || '플레이어'}님이 퇴장하였습니다.`, 2.8);
         }
       }
-      state.multi.playerCount = Math.max(1, Math.min(4, room.players.length));
+      state.multi.playerCount = Math.max(1, Math.min(3, room.players.length));
       const wasHost = state.multi.isHost;
       state.multi.isHost = room.hostId === state.multi.myId;
       if (!wasHost && state.multi.isHost) {
@@ -808,7 +973,7 @@ function startGame() {
     state.multi.isHost = multiClient.isHost;
     state.multi.myId = multiClient.myId;
     const players = room.players || [];
-    state.multi.playerCount = Math.max(1, Math.min(4, players.length));
+    state.multi.playerCount = Math.max(1, Math.min(3, players.length));
     players.forEach((pl, idx) => {
       const offsetX = (idx - (players.length - 1) / 2) * 56;
       if (pl.id === multiClient.myId) {
@@ -843,6 +1008,8 @@ function startGame() {
           revivesUsed: 0,
           allies: [],
           specOpsList: [],
+          chatText: '',
+          chatTimer: 0,
         });
       }
     });
@@ -864,8 +1031,8 @@ function startGame() {
     spawnInitialItems();
   }
   if (state.multi.enabled && state.multi.playerCount > 1) {
-    const defBonus = (state.multi.playerCount - 1) * 15;
-    showToast(`🛡️ ${state.multi.playerCount}인 협동전! (좀비 방어력 +${defBonus}%)`, 3.0);
+    const defBonus = (state.multi.playerCount - 1) * 25;
+    showToast(`🛡️ ${state.multi.playerCount}인 협동전! (좀비 강화 +${defBonus}%)`, 3.0);
   }
   lastFrameTime = performance.now();
 }
@@ -1467,12 +1634,6 @@ function pickZombieType() {
 
 function spawnZombie() {
   const p = state.player;
-  // 싱글: 최대 700마리 / 멀티: 모바일 방장·네트워크 최적화를 위해 최대 380마리
-  const isMulti = state.multi && state.multi.enabled;
-  const MAX_MAP_ZOMBIES = isMulti ? 380 : 700;
-  const maxZombies = Math.min(MAX_MAP_ZOMBIES, Math.floor(45 + state.difficultyRatio * (MAX_MAP_ZOMBIES - 45)));
-  if (state.zombies.length >= maxZombies) return;
-
   // 멀티플레이 시 살아있는 모든 팀원(방장+게스트) 주변에 고르게 좀비 스폰
   const anchors = [];
   if (!p.dead) anchors.push(p);
@@ -1483,8 +1644,25 @@ function spawnZombie() {
   }
   if (anchors.length === 0) anchors.push(p);
 
+  // 싱글: 최대 500마리 / 멀티: 전 맵 100% 동기화를 위해 최대 300마리
+  const isMulti = state.multi && state.multi.enabled;
+  const MAX_MAP_ZOMBIES = isMulti ? 300 : 500;
+  const baseMax = Math.floor(45 + state.difficultyRatio * (MAX_MAP_ZOMBIES - 45));
+  const maxZombies = Math.min(MAX_MAP_ZOMBIES, isMulti ? Math.floor(baseMax * (1 + (anchors.length - 1) * 0.4)) : baseMax);
+  if (state.zombies.length >= maxZombies) return;
+
   // 훨씬 넓은 반경에서 사방으로 리스폰 (시야 안개 밖 180~620px)
   const spawnDist = state.visionOuter + randRange(180, 620);
+
+  // 각 플레이어 주변 좀비 수를 세어 가장 적은 플레이어 주변에 우선 스폰
+  const anchorCounts = anchors.map((a) => {
+    let cnt = 0;
+    for (let k = 0; k < state.zombies.length; k++) {
+      const z = state.zombies[k];
+      if (Math.hypot(z.x - a.x, z.y - a.y) < 950) cnt++;
+    }
+    return cnt;
+  });
 
   // 진행 방향(앞쪽)을 포함해 360도 전방위에서 스폰되도록 개선 (정면 ±10도 극소 폭만 제외)
   const tinyFrontGap = 0.17;
@@ -1492,7 +1670,12 @@ function spawnZombie() {
   for (let b = 0; b < batchCount; b++) {
     if (state.zombies.length >= maxZombies) break;
 
-    const anchor = anchors[Math.floor(Math.random() * anchors.length)];
+    let bestAnchorIdx = 0;
+    for (let ai = 1; ai < anchors.length; ai++) {
+      if (anchorCounts[ai] < anchorCounts[bestAnchorIdx]) bestAnchorIdx = ai;
+    }
+    const anchor = anchors[bestAnchorIdx];
+    anchorCounts[bestAnchorIdx]++;
     const type = pickZombieType();
     let zx = 0;
     let zy = 0;
@@ -1520,7 +1703,7 @@ function spawnZombie() {
     }
     if (!valid) continue;
 
-    const hpMult = 0.42 + state.difficultyRatio * 0.68;
+    const hpMult = 0.55 + state.difficultyRatio * 0.75;
     const speedMult = 1 + state.difficultyRatio * 0.14;
 
     state.zombies.push({
@@ -2005,6 +2188,9 @@ function damageCorpse(cIdx, amount) {
   }
 }
 
+const Z_TYPE_LIST = ['normal', 'runner', 'brute', 'carrier'];
+const Z_TYPE_TO_IDX = { normal: 0, runner: 1, brute: 2, carrier: 3 };
+
 function handleMultiRelay(msg) {
   if (!state || !state.multi || !state.multi.enabled || !msg || !msg.payload) return;
   const { from, payload } = msg;
@@ -2165,6 +2351,15 @@ function handleMultiRelay(msg) {
     return;
   }
 
+  if (t === 'chat') {
+    const rp = state.remotePlayers.get(from);
+    if (rp && payload.text) {
+      rp.chatText = String(payload.text).slice(0, 20);
+      rp.chatTimer = 3.0;
+    }
+    return;
+  }
+
   if (t === 'gameover') {
     triggerGameOver();
     return;
@@ -2235,22 +2430,58 @@ function handleMultiRelay(msg) {
       if (bossAlarmOverlay) bossAlarmOverlay.classList.toggle('hidden', payload.baT <= 0);
     }
 
-    if (Array.isArray(payload.z)) {
+    const zList = Array.isArray(payload.zf) ? payload.zf : null;
+    if (zList) {
+      const bossMetaById = new Map();
+      if (Array.isArray(payload.bs)) {
+        for (const b of payload.bs) {
+          bossMetaById.set(b[0], b); // [id, hp, maxHp, variant, title]
+        }
+      }
       const existingById = new Map();
       for (const z of state.zombies) {
         if (z.id != null) existingById.set(z.id, z);
       }
+      const seenIds = new Set();
       const nextZombies = [];
-      for (const row of payload.z) {
-        const [zid, zx, zy, typeId, hp, maxHp, isBoss, bossVariant, bossTitle] = row;
+      for (let i = 0; i < zList.length; i += 5) {
+        const zid = zList[i];
+        const zx = zList[i + 1];
+        const zy = zList[i + 2];
+        const tIdx = zList[i + 3];
+        const hpPct = zList[i + 4];
+        const bMeta = bossMetaById.get(zid);
+        const isBoss = !!bMeta;
+        const typeId = Z_TYPE_LIST[tIdx] || 'normal';
+        const base = ZOMBIE_TYPES[typeId] || ZOMBIE_TYPES.normal;
+        const maxHp = bMeta ? bMeta[2] : base.hp;
+        const hp = bMeta ? bMeta[1] : Math.max(1, (hpPct / 100) * maxHp);
+
+        seenIds.add(zid);
         let z = existingById.get(zid);
         if (z) {
           z.tx = zx;
           z.ty = zy;
           z.hp = hp;
           z.maxHp = maxHp;
+          if (z.bossVariant === 'serpent' && z.segments) {
+            let lx = z.x;
+            let ly = z.y;
+            for (let s = 0; s < z.segments.length; s++) {
+              const seg = z.segments[s];
+              const sdx = lx - seg.x;
+              const sdy = ly - seg.y;
+              const sd = Math.hypot(sdx, sdy);
+              if (sd > 36) {
+                const pull = (sd - 36) / sd;
+                seg.x += sdx * pull;
+                seg.y += sdy * pull;
+              }
+              lx = seg.x;
+              ly = seg.y;
+            }
+          }
         } else {
-          const base = ZOMBIE_TYPES[typeId] || ZOMBIE_TYPES.normal;
           z = {
             id: zid,
             x: zx,
@@ -2265,18 +2496,49 @@ function handleMultiRelay(msg) {
             score: base.score,
             color: base.color,
             headColor: base.headColor,
-            typeId: typeId || 'normal',
-            isBoss: !!isBoss,
-            bossVariant: bossVariant || undefined,
-            bossTitle: bossTitle || undefined,
+            typeId,
+            isBoss,
+            bossVariant: bMeta ? bMeta[3] : undefined,
+            bossTitle: bMeta ? bMeta[4] : undefined,
             hitFlash: 0,
             vxKnock: 0,
             vyKnock: 0,
             wobble: Math.random() * Math.PI * 2,
             slideSign: 1,
           };
+          if (z.bossVariant === 'serpent') {
+            z.segments = [];
+            for (let s = 0; s < 10; s++) {
+              z.segments.push({ x: zx, y: zy, r: Math.max(22, 54 - s * 3) });
+            }
+          }
         }
         nextZombies.push(z);
+      }
+      // 게스트 화면에서 사라진(처치된) 근처 좀비는 강제 사망 모션(핏자국 + 혈흔 파티클) 재생
+      for (const [zid, deadZ] of existingById.entries()) {
+        if (seenIds.has(zid)) continue;
+        const dToMe = Math.hypot(deadZ.x - state.player.x, deadZ.y - state.player.y);
+        if (dToMe < 720) {
+          if (state.decals.length < 180) {
+            state.decals.push({ x: deadZ.x, y: deadZ.y, radius: deadZ.radius * 1.25, alpha: 0.52 });
+          }
+          for (let k = 0; k < 7; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = randRange(40, 175);
+            state.particles.push({
+              x: deadZ.x,
+              y: deadZ.y,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              radius: randRange(2.5, 5.2),
+              color: k % 2 === 0 ? '#ef4444' : '#b91c1c',
+              life: randRange(0.25, 0.5),
+              maxLife: 0.5,
+            });
+          }
+          if (dToMe < 480) sound.playKill(deadZ.typeId || 'normal');
+        }
       }
       state.zombies = nextZombies;
     }
@@ -2384,6 +2646,7 @@ function syncMultiplayer(dt) {
     rp.y += (rp.ty - rp.y) * lerp;
     if (rp.isMoving) rp.walkPhase += dt * (rp.vehicle ? 14 : 11);
     if (rp.muzzleFlashTimer > 0) rp.muzzleFlashTimer -= dt;
+    if (rp.chatTimer > 0) rp.chatTimer = Math.max(0, rp.chatTimer - dt);
     if (rp.allies) {
       for (const al of rp.allies) {
         if (al.tx !== undefined) {
@@ -2452,69 +2715,23 @@ function syncMultiplayer(dt) {
     });
   }
 
-  // Host broadcasts world snapshot @ 10Hz (only bosses + zombies within 900px of any alive player, max 120)
+  // Host broadcasts world snapshot @ 10Hz with ALL zombies in compact flat integer format (zero invisible zombies)
   if (state.multi.isHost) {
     state.multi.worldSyncTimer += dt;
     if (state.multi.worldSyncTimer >= 0.1) {
       state.multi.worldSyncTimer = 0;
-      const alivePlayers = [];
-      if (!p.dead) alivePlayers.push(p);
-      for (const rp of state.remotePlayers.values()) {
-        if (!rp.dead) alivePlayers.push(rp);
-      }
-      const VIEW_RANGE_SQ = 900 * 900;
-      const MAX_SYNC_ZOMBIES = 120;
-      let zombiesToSend = [];
-      if (alivePlayers.length > 0) {
-        const candidates = [];
-        for (const z of state.zombies) {
-          let minSq = Infinity;
-          for (const pl of alivePlayers) {
-            const dx = z.x - pl.x;
-            const dy = z.y - pl.y;
-            const sq = dx * dx + dy * dy;
-            if (sq < minSq) minSq = sq;
-          }
-          if (z.isBoss || minSq <= VIEW_RANGE_SQ) {
-            candidates.push({ z, minSq });
-          }
-        }
-        if (candidates.length > MAX_SYNC_ZOMBIES) {
-          candidates.sort((a, b) => {
-            if (a.z.isBoss !== b.z.isBoss) return a.z.isBoss ? -1 : 1;
-            return a.minSq - b.minSq;
-          });
-          zombiesToSend = candidates.slice(0, MAX_SYNC_ZOMBIES).map((c) => c.z);
-        } else {
-          zombiesToSend = candidates.map((c) => c.z);
-        }
-      } else {
-        zombiesToSend = state.zombies.slice(0, MAX_SYNC_ZOMBIES);
-      }
-      const zSlice = zombiesToSend.map((z) => {
+      const zFlat = [];
+      const bsList = [];
+      for (let i = 0; i < state.zombies.length; i++) {
+        const z = state.zombies[i];
         if (!z.id) z.id = state.nextEntityId++;
+        const tIdx = Z_TYPE_TO_IDX[z.typeId] ?? 0;
+        const hpPct = z.maxHp > 0 ? Math.max(1, Math.min(100, Math.ceil((z.hp / z.maxHp) * 100))) : 100;
+        zFlat.push(z.id, Math.round(z.x), Math.round(z.y), tIdx, hpPct);
         if (z.isBoss) {
-          return [
-            z.id,
-            Math.round(z.x),
-            Math.round(z.y),
-            z.typeId || 'normal',
-            Math.round(z.hp),
-            Math.round(z.maxHp),
-            1,
-            z.bossVariant || '',
-            z.bossTitle || '',
-          ];
+          bsList.push([z.id, Math.round(z.hp), Math.round(z.maxHp), z.bossVariant || '', z.bossTitle || '']);
         }
-        return [
-          z.id,
-          Math.round(z.x),
-          Math.round(z.y),
-          z.typeId || 'normal',
-          Math.round(z.hp),
-          Math.round(z.maxHp),
-        ];
-      });
+      }
       const pSlice = state.pickups.map((it) => {
         if (!it.id) it.id = state.nextEntityId++;
         return [
@@ -2553,7 +2770,8 @@ function syncMultiplayer(dt) {
         np: +state.nukePeaceTimer.toFixed(1),
         bc: +state.bossCooldownTimer.toFixed(1),
         baT: +state.bossAlarmTimer.toFixed(1),
-        z: zSlice,
+        zf: zFlat,
+        bs: bsList,
         p: pSlice,
         br: brSlice,
         op: opSlice,
@@ -2585,7 +2803,7 @@ function damageZombie(index, amount, kx = 0, ky = 0, silent = false, canCorpse =
     return;
   }
   const extraPlayers = Math.max(0, ((state.multi && state.multi.enabled ? state.multi.playerCount : 1) || 1) - 1);
-  const effectiveDmg = (extraPlayers > 0 && amount < 9000) ? amount / (1 + extraPlayers * 0.15) : amount;
+  const effectiveDmg = (extraPlayers > 0 && amount < 9000) ? amount / (1 + extraPlayers * 0.25) : amount;
   z.hp -= effectiveDmg;
   z.hitFlash = 0.1;
   if (!silent) sound.playBulletImpact();
@@ -3375,6 +3593,7 @@ function update(dt) {
 
   if (p.invulnTimer > 0) p.invulnTimer -= dt;
   if (p.muzzleFlashTimer > 0) p.muzzleFlashTimer -= dt;
+  if (p.chatTimer > 0) p.chatTimer = Math.max(0, p.chatTimer - dt);
 
   // 3. Weapon & Vehicle Timers + Auto Nearest Shooting
   const prevBulletLen = state.bullets.length;
@@ -5488,6 +5707,11 @@ function render() {
   // Off-screen / Fog-obscured Boss Location Marker (Rendered above Fog!)
   drawItemIndicators(toScreenX, toScreenY, effW, effH);
 
+  // Radial Fan-Shaped Quick-Chat Wheel (Above Fog)
+  if (state.chatWheelOpen) {
+    drawChatWheel(toScreenX(state.player.x), toScreenY(state.player.y));
+  }
+
   // Chinook Helicopters (Flying above Fog)
   const renderChinooks = (list) => {
     for (const so of list) {
@@ -6231,6 +6455,9 @@ function drawPlayer(sx, sy, targetPlayer = state.player, labelName = null) {
       0,
       -p.radius - 16
     );
+    if (p.chatTimer > 0 && p.chatText) {
+      drawSpeechBubble(0, -p.radius - 42, p.chatText, p.chatTimer);
+    }
     ctx.restore();
     return;
   }
@@ -6409,6 +6636,77 @@ function drawPlayer(sx, sy, targetPlayer = state.player, labelName = null) {
     ctx.fillStyle = '#38bdf8';
     ctx.fillText(labelName, 0, -p.radius - 14);
   }
+  if (p.chatTimer > 0 && p.chatText) {
+    drawSpeechBubble(0, -p.radius - (labelName ? 42 : 28), p.chatText, p.chatTimer);
+  }
+  ctx.restore();
+}
+
+function drawSpeechBubble(x, y, text, timer) {
+  ctx.save();
+  ctx.globalAlpha = clamp(timer / 0.4, 0, 1);
+  ctx.font = 'bold 13px Pretendard, sans-serif';
+  ctx.textAlign = 'center';
+  const tw = ctx.measureText(text).width;
+  const bw = tw + 18;
+  const bh = 24;
+  const bx = x - bw / 2;
+  const by = y - bh;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Bubble pointer tail
+  ctx.beginPath();
+  ctx.moveTo(x - 5, by + bh - 1);
+  ctx.lineTo(x, by + bh + 6);
+  ctx.lineTo(x + 5, by + bh - 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillText(text, x, by + 16);
+  ctx.restore();
+}
+
+function drawChatWheel(cx, cy) {
+  const innerR = 30;
+  const outerR = 96;
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < QUICK_CHAT_OPTIONS.length; i++) {
+    const opt = QUICK_CHAT_OPTIONS[i];
+    const a1 = (opt.startDeg * Math.PI) / 180;
+    const a2 = (opt.endDeg * Math.PI) / 180;
+    const mid = (a1 + a2) / 2;
+    const isHover = state.chatWheelHover === i;
+
+    ctx.beginPath();
+    ctx.arc(0, 0, outerR + (isHover ? 4 : 0), a1, a2);
+    ctx.arc(0, 0, innerR, a2, a1, true);
+    ctx.closePath();
+
+    ctx.fillStyle = isHover ? opt.color : 'rgba(15, 23, 42, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = opt.color;
+    ctx.lineWidth = isHover ? 3 : 2;
+    ctx.stroke();
+
+    const tr = (innerR + outerR) * 0.52;
+    const tx = Math.cos(mid) * tr;
+    const ty = Math.sin(mid) * tr;
+    ctx.font = 'bold 13px Pretendard, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isHover ? '#0f172a' : '#f8fafc';
+    ctx.fillText(opt.text, tx, ty);
+  }
   ctx.restore();
 }
 
@@ -6462,6 +6760,82 @@ function drawItemIndicators(toScreenX, toScreenY, viewW, viewH) {
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+  }
+
+  // Co-op Teammate Location Markers (Rendered above Fog)
+  if (state.multi && state.multi.enabled && state.remotePlayers && state.remotePlayers.size > 0) {
+    const p = state.player;
+    for (const rp of state.remotePlayers.values()) {
+      const sx = toScreenX(rp.x);
+      const sy = toScreenY(rp.y);
+      const distPx = Math.hypot(rp.x - p.x, rp.y - p.y);
+      const offScreen = sx < 24 || sx > viewW - 24 || sy < 24 || sy > viewH - 24;
+      const inFog = distPx > state.visionInner * 0.9;
+      if (!offScreen && !inFog) continue;
+
+      const color = rp.dead
+        ? ((rp.revivesUsed || 0) < 1 ? '#4ade80' : '#94a3b8')
+        : '#38bdf8';
+      const icon = rp.dead ? '👻' : (CHAR_ICONS[rp.characterId] || '👨');
+      const meters = `${Math.max(1, Math.round(distPx / 24))}m`;
+
+      if (offScreen) {
+        const angle = Math.atan2(sy - viewH / 2, sx - viewW / 2);
+        const ix = clamp(sx, margin, viewW - margin);
+        const iy = clamp(sy, margin + 45, viewH - margin - 45);
+
+        ctx.save();
+        ctx.translate(ix, iy);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(icon, 0, 1);
+
+        ctx.font = 'bold 10px Pretendard, sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.lineWidth = 3;
+        const label = `${rp.name || '팀원'} ${meters}`;
+        ctx.strokeText(label, 0, 24);
+        ctx.fillText(label, 0, 24);
+
+        ctx.rotate(angle);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(23, 0);
+        ctx.lineTo(16, -5);
+        ctx.lineTo(16, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else {
+        // On-screen but obscured by Fog of War
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.font = 'bold 11px Pretendard, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.fillStyle = color;
+        const label = `${icon} ${rp.name || '팀원'} (${meters})`;
+        ctx.strokeText(label, 0, -20);
+        ctx.fillText(label, 0, -20);
+        ctx.restore();
+      }
+    }
   }
 }
 

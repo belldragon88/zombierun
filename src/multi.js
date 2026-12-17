@@ -1,5 +1,8 @@
 // WebSocket Multiplayer Client (Local server.py + Render.com Free Tier)
 (function () {
+  const GAME_CLIENT_VERSION = 'v73';
+  window.GAME_CLIENT_VERSION = GAME_CLIENT_VERSION;
+
   // Render 배포 후 발급받은 주소를 여기에 넣으세요 (예: 'https://zombie-run-multi.onrender.com')
   const RENDER_SERVER_URL = 'https://zombierun.onrender.com';
 
@@ -178,15 +181,15 @@
     }
 
     createRoom({ name, char, map, isPublic = false }) {
-      this.send({ type: 'create_room', name, char, map, public: isPublic });
+      this.send({ type: 'create_room', name, char, map, public: isPublic, ver: GAME_CLIENT_VERSION });
     }
 
     joinRoom({ code, name, char }) {
-      this.send({ type: 'join_room', code, name, char });
+      this.send({ type: 'join_room', code, name, char, ver: GAME_CLIENT_VERSION });
     }
 
     quickMatch({ name, char, map }) {
-      this.send({ type: 'quick_match', name, char, map });
+      this.send({ type: 'quick_match', name, char, map, ver: GAME_CLIENT_VERSION });
     }
 
     leaveRoom() {

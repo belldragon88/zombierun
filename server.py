@@ -38,6 +38,7 @@ def room_snapshot(room):
                 "name": p["name"],
                 "char": p["char"],
                 "ready": p["ready"],
+                "ver": p.get("ver", ""),
                 "isHost": p["id"] == room["host_id"],
             }
             for p in room["players"].values()
@@ -106,6 +107,7 @@ async def handle_ws(ws, path):
                 name = str(msg.get("name") or "생존자")[:14]
                 char = str(msg.get("char") or "male")
                 map_id = str(msg.get("map") or "city")
+                ver = str(msg.get("ver") or "")
                 room = {
                     "code": code,
                     "public": is_public,
@@ -113,7 +115,7 @@ async def handle_ws(ws, path):
                     "state": "waiting",
                     "host_id": pid,
                     "players": {
-                        pid: {"id": pid, "ws": ws, "name": name, "char": char, "ready": True}
+                        pid: {"id": pid, "ws": ws, "name": name, "char": char, "ready": True, "ver": ver}
                     },
                 }
                 ROOMS[code] = room
@@ -129,19 +131,21 @@ async def handle_ws(ws, path):
                 if room["state"] != "waiting":
                     await send_json(ws, {"type": "error", "message": "이미 게임이 진행 중인 방입니다."})
                     continue
-                if len(room["players"]) >= 4:
-                    await send_json(ws, {"type": "error", "message": "방이 가득 찼습니다 (최대 4명)."})
+                if len(room["players"]) >= 3:
+                    await send_json(ws, {"type": "error", "message": "방이 가득 찼습니다 (최대 3명)."})
                     continue
 
                 await leave_current_room(ws)
                 name = str(msg.get("name") or "생존자")[:14]
                 char = str(msg.get("char") or "male")
+                ver = str(msg.get("ver") or "")
                 room["players"][pid] = {
                     "id": pid,
                     "ws": ws,
                     "name": name,
                     "char": char,
                     "ready": False,
+                    "ver": ver,
                 }
                 info["room_code"] = code
                 await broadcast_room(room, room_snapshot(room))
@@ -151,9 +155,10 @@ async def handle_ws(ws, path):
                 name = str(msg.get("name") or "생존자")[:14]
                 char = str(msg.get("char") or "male")
                 map_id = str(msg.get("map") or "city")
+                ver = str(msg.get("ver") or "")
                 target = None
                 for r in ROOMS.values():
-                    if r["public"] and r["state"] == "waiting" and len(r["players"]) < 4:
+                    if r["public"] and r["state"] == "waiting" and len(r["players"]) < 3:
                         target = r
                         break
                 if target:
@@ -163,6 +168,7 @@ async def handle_ws(ws, path):
                         "name": name,
                         "char": char,
                         "ready": False,
+                        "ver": ver,
                     }
                     info["room_code"] = target["code"]
                     await broadcast_room(target, room_snapshot(target))
@@ -175,7 +181,7 @@ async def handle_ws(ws, path):
                         "state": "waiting",
                         "host_id": pid,
                         "players": {
-                            pid: {"id": pid, "ws": ws, "name": name, "char": char, "ready": True}
+                            pid: {"id": pid, "ws": ws, "name": name, "char": char, "ready": True, "ver": ver}
                         },
                     }
                     ROOMS[code] = room
@@ -206,6 +212,10 @@ async def handle_ws(ws, path):
                         await broadcast_room(room, room_snapshot(room))
                 elif mtype == "start_game":
                     if pid == room["host_id"]:
+                        host_ver = room["players"][pid].get("ver", "")
+                        if any(p.get("ver", "") != host_ver for p in room["players"].values()):
+                            await send_json(ws, {"type": "error", "message": "버전이 맞지 않는 팀원이 있어 게임을 시작할 수 없습니다. 모두 업데이트(새로고침)해주세요."})
+                            continue
                         room["state"] = "playing"
                         await broadcast_room(
                             room,
@@ -230,7 +240,7 @@ async def process_request(path, request_headers):
     if request_headers.get("Upgrade", "").lower() == "websocket":
         return None
 
-    clean_path = urllib.parse.urlsplit(path).path
+    clean_path = urllib.parse.unquote(urllib.parse.urlsplit(path).path)
     if clean_path == "/health":
         return (
             HTTPStatus.OK,
