@@ -87,6 +87,9 @@ const GAMEOVER_QUOTES = [
 ];
 
 const btnStart = document.getElementById('btn-start');
+const soloScreen = document.getElementById('solo-screen');
+const btnSoloGo = document.getElementById('btn-solo-go');
+const btnCloseSolo = document.getElementById('btn-close-solo');
 const btnShare = document.getElementById('btn-share');
 const shareFeedback = document.getElementById('share-feedback');
 const btnRetry = document.getElementById('btn-retry');
@@ -698,7 +701,38 @@ canvas.addEventListener('touchend', () => {
 });
 
 // UI Buttons
-btnStart.addEventListener('click', startGame);
+function openSoloModal() {
+  if (!soloScreen) {
+    startGame();
+    return;
+  }
+  sound.init();
+  sound.playUiClick();
+  soloScreen.classList.remove('hidden');
+}
+
+btnStart.addEventListener('click', openSoloModal);
+if (btnSoloGo) {
+  btnSoloGo.addEventListener('click', () => {
+    if (soloScreen) soloScreen.classList.add('hidden');
+    startGame();
+  });
+}
+if (btnCloseSolo && soloScreen) {
+  btnCloseSolo.addEventListener('click', () => {
+    sound.playUiClick();
+    soloScreen.classList.add('hidden');
+  });
+}
+if (soloNicknameInput) {
+  soloNicknameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (soloScreen) soloScreen.classList.add('hidden');
+      startGame();
+    }
+  });
+}
 btnRetry.addEventListener('click', startGame);
 btnHome.addEventListener('click', goToStartScreen);
 if (btnHomePause) btnHomePause.addEventListener('click', goToStartScreen);

@@ -1493,3 +1493,11 @@ body {
   opacity: 0.65;
   cursor: default;
 }
+
+/* iOS Safari 입력창 자동 확대 방지 (font-size >= 16px 필수) */
+input,
+select,
+textarea {
+  font-size: 16px !important;
+  touch-action: manipulation;
+}
