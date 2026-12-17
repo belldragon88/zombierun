@@ -121,7 +121,7 @@ class SoundEngine {
   _preloadRockVoice() {
     if (this._rockBuffer || this._rockLoading || !this.ctx) return;
     this._rockLoading = true;
-    fetch('assets/rocknroll.mp3?v=86')
+    fetch('assets/rocknroll.mp3?v=87')
       .then((res) => (res.ok ? res.arrayBuffer() : null))
       .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
       .then((decoded) => {
@@ -830,7 +830,7 @@ class SoundEngine {
     if (this._rockBuffer) {
       playBuf(this._rockBuffer);
     } else {
-      fetch('assets/rocknroll.mp3?v=86')
+      fetch('assets/rocknroll.mp3?v=87')
         .then((res) => (res.ok ? res.arrayBuffer() : null))
         .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
         .then((decoded) => {

@@ -1088,6 +1088,14 @@ function startGame() {
     const defBonus = (state.multi.playerCount - 1) * 25;
     showToast(`🛡️ ${state.multi.playerCount}인 협동전! (좀비 강화 +${defBonus}%)`, 3.0);
   }
+  if (typeof window.gtag === 'function') {
+    window.gtag('event', 'game_start', {
+      mode: state.multi.enabled ? 'multi' : 'solo',
+      map: selectedMap,
+      character: state.player.characterId,
+      players: state.multi.playerCount || 1,
+    });
+  }
   lastFrameTime = performance.now();
 }
 
@@ -1385,6 +1393,15 @@ function triggerGameOver() {
 function finalizeGameOver() {
   gameState = 'gameover';
   gameoverScreen.classList.remove('hidden');
+  if (typeof window.gtag === 'function') {
+    window.gtag('event', 'game_over', {
+      mode: state.multi && state.multi.enabled ? 'multi' : 'solo',
+      survival_sec: Math.round(state.elapsed),
+      score: state.score,
+      kills: state.kills,
+      level: state.level,
+    });
+  }
 
   finalTimeEl.textContent = formatTime(state.elapsed);
   finalKillsEl.textContent = state.kills.toLocaleString();
