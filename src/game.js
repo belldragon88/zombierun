@@ -3333,21 +3333,20 @@ function firePlayerWeapon() {
     target = nearestBarrel;
   }
 
-  // 미해방 좀비화 거점이 사거리 내이고 초근접 좀비(115px 이내)가 없으면 거점 점액질을 타겟팅
-  let nearestOutpost = null;
-  let minOutpostDist = Math.min(w.range + 45, 340);
+  // 미해방 좀비화 거점도 다른 타겟과 동일한 거리(maxCheckDist / minDist) 기준으로 비교
   for (let i = 0; i < state.outposts.length; i++) {
     const op = state.outposts[i];
     if (op.liberated) continue;
-    const od = Math.max(0, Math.hypot(op.x - p.x, op.y - p.y) - op.radius);
-    if (od <= minOutpostDist) {
-      minOutpostDist = od;
-      nearestOutpost = op;
+    const od = Math.hypot(op.x - p.x, op.y - p.y);
+    if (od <= maxCheckDist && od < minDist) {
+      secondDist = minDist;
+      secondTarget = target;
+      minDist = od;
+      target = op;
+    } else if (od <= maxCheckDist && od < secondDist) {
+      secondDist = od;
+      secondTarget = op;
     }
-  }
-  if (nearestOutpost && (!target || minDist > 115)) {
-    secondTarget = target;
-    target = nearestOutpost;
   }
 
   // 초근접 생존 좀비(140px 이내)가 없으면 쓰러진 시체를 확인사살 타겟으로 인식

@@ -1,6 +1,6 @@
 // WebSocket Multiplayer Client (Local server.py + Render.com Free Tier)
 (function () {
-  const GAME_CLIENT_VERSION = 'v96';
+  const GAME_CLIENT_VERSION = 'v97';
   window.GAME_CLIENT_VERSION = GAME_CLIENT_VERSION;
 
   // Render 배포 후 발급받은 주소를 여기에 넣으세요 (예: 'https://zombie-run-multi.onrender.com')
