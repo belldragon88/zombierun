@@ -27,6 +27,8 @@ class SoundEngine {
     this.bgmStep = 0;
     this.nextNoteTime = 0;
     this._sirenState = null;
+    this._rockBuffer = null;
+    this._rockLoading = false;
   }
 
   init() {
@@ -113,6 +115,22 @@ class SoundEngine {
     this.sfxGain.connect(compressor);
     compressor.connect(this.masterGain);
     this.masterGain.connect(ctx.destination);
+    this._preloadRockVoice();
+  }
+
+  _preloadRockVoice() {
+    if (this._rockBuffer || this._rockLoading || !this.ctx) return;
+    this._rockLoading = true;
+    fetch('assets/rocknroll.mp3?v=85')
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
+      .then((decoded) => {
+        if (decoded) this._rockBuffer = decoded;
+      })
+      .catch(() => {})
+      .finally(() => {
+        this._rockLoading = false;
+      });
   }
 
   toggleMute() {
@@ -768,27 +786,49 @@ class SoundEngine {
   playRockAndRollVoice() {
     if (this.muted) return;
     this.init();
-    // Punchy rock power-chord sting
-    if (this.ctx) {
-      this.playTone({ delay: 0.0, freq: 164.81, endFreq: 164.81, duration: 0.22, type: 'sawtooth', gain: 0.14 });
-      this.playTone({ delay: 0.0, freq: 246.94, endFreq: 246.94, duration: 0.22, type: 'sawtooth', gain: 0.11 });
-      this.playTone({ delay: 0.14, freq: 196.0, endFreq: 220.0, duration: 0.36, type: 'sawtooth', gain: 0.15 });
-    }
-    // Web Speech API voice shout: "OK, rock and roll!"
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance('Okay, rock and roll!');
-        utter.lang = 'en-US';
-        utter.rate = 1.12;
-        utter.pitch = 1.05;
-        utter.volume = 1.0;
-        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-        const enVoice = voices.find((v) => /^en/i.test(v.lang));
-        if (enVoice) utter.voice = enVoice;
-        window.speechSynthesis.speak(utter);
+    if (!this.ctx) return;
+
+    // Heavy distorted rock power-chord sting
+    this.playTone({ delay: 0.0, freq: 82.41, endFreq: 82.41, duration: 0.28, type: 'sawtooth', gain: 0.16, distort: true });
+    this.playTone({ delay: 0.0, freq: 123.47, endFreq: 123.47, duration: 0.28, type: 'sawtooth', gain: 0.12, distort: true });
+    this.playTone({ delay: 0.16, freq: 98.0, endFreq: 110.0, duration: 0.42, type: 'sawtooth', gain: 0.16, distort: true });
+
+    const playBuf = (buffer) => {
+      if (!buffer || !this.ctx || this.muted) return;
+      const t = this.ctx.currentTime + 0.04;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+
+      // Gritty overdrive + warm mid-punch for tough action-hero radio/gravel feel
+      const cleanGain = this.ctx.createGain();
+      cleanGain.gain.setValueAtTime(1.15, t);
+      src.connect(cleanGain);
+      cleanGain.connect(this.sfxGain);
+
+      if (this.sfxDistBus) {
+        const gritGain = this.ctx.createGain();
+        gritGain.gain.setValueAtTime(0.45, t);
+        src.connect(gritGain);
+        gritGain.connect(this.sfxDistBus);
       }
-    } catch {}
+
+      src.start(t);
+    };
+
+    if (this._rockBuffer) {
+      playBuf(this._rockBuffer);
+    } else {
+      fetch('assets/rocknroll.mp3?v=85')
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
+        .then((decoded) => {
+          if (decoded) {
+            this._rockBuffer = decoded;
+            playBuf(decoded);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   stopAirRaidSiren() {
