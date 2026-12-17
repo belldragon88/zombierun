@@ -39,6 +39,13 @@ const SPRITE_PALETTES = {
     'e': '#22c55e', // 초록 스카프
     'E': '#15803d', // 진초록 스카프
   },
+  jjwfly: {
+    'h': '#1e293b', // 다크 헤어
+    'c': '#0f172a', // 블랙 탱크탑/벨트
+    'C': '#334155', // 탱크탑 하이라이트
+    'm': '#b97a56', // 근육 음영
+    'v': '#38bdf8', // 선글라스
+  },
   zombie_normal: {
     'z': '#4ade80', // 좀비 피부
     'Z': '#166534', // 좀비 음영/머리
@@ -318,6 +325,24 @@ const SPRITE_MAPS = {
     '...kpk....kpk...',
     '....kk....kk....',
     '................',
+    '................',
+  ],
+  jjwfly: [
+    '....kkkkkk......',
+    '..kksssssskk....',
+    '.kSSssmmssSSk...',
+    '.kSSscCCcsSSk...',
+    'kssrcchhhcsssk..',
+    'kSsrccvhhhsssk..',
+    'kSSrccvhhhsvvk..',
+    'kSSrcchhhhsssk..',
+    'kSSrccvhhhsvvk..',
+    'kSsrccvhhhsssk..',
+    'kssrcchhhcsssk..',
+    '.kSSscCCcsSSk...',
+    '.kSSssmmssSSk...',
+    '..kksssssskk....',
+    '....kkkkkk......',
     '................',
   ],
   zombie_normal_w0: [
@@ -1282,6 +1307,13 @@ const CHARACTER_DEFS = {
     tag: 'MEOW OPS',
     desc: '뾰족한 귀와 스카프를 두른 용감한 치즈냥이',
     accent: '#f59e0b',
+  },
+  jjwfly: {
+    id: 'jjwfly',
+    name: 'JJWFLY',
+    tag: 'HIDDEN HERO',
+    desc: '근육질 상체로 쌍기관총을 난사하는 전설의 코만도',
+    accent: '#facc15',
   },
 };
 

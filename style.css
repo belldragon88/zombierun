@@ -1216,3 +1216,32 @@ body {
   color: rgba(148, 163, 184, 0.72);
   text-align: center;
 }
+
+.start-nickname-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.start-nickname-row label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.start-nickname-row input {
+  width: 190px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  font-size: 13px;
+  outline: none;
+}
+
+.start-nickname-row input:focus {
+  border-color: #38bdf8;
+}

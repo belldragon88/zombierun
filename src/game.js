@@ -107,6 +107,7 @@ const multiErrorEl = document.getElementById('multi-error');
 const multiEntryView = document.getElementById('multi-entry-view');
 const multiRoomView = document.getElementById('multi-room-view');
 const multiNicknameInput = document.getElementById('multi-nickname');
+const playerNicknameInput = document.getElementById('player-nickname');
 const btnQuickMatch = document.getElementById('btn-quick-match');
 const btnCreateRoom = document.getElementById('btn-create-room');
 const multiCodeInput = document.getElementById('multi-code-input');
@@ -277,9 +278,9 @@ function createInitialState() {
       vx: 0,
       vy: 0,
       radius: PLAYER_RADIUS,
-      characterId: selectedCharacter,
-      charSpeedMult: (CHARACTER_TRAITS[selectedCharacter] || CHARACTER_TRAITS.male).speedMult,
-      defaultWeapon: WEAPONS[(CHARACTER_TRAITS[selectedCharacter] || CHARACTER_TRAITS.male).defaultWeapon],
+      characterId: getActiveCharacterId(),
+      charSpeedMult: (CHARACTER_TRAITS[getActiveCharacterId()] || CHARACTER_TRAITS.male).speedMult,
+      defaultWeapon: WEAPONS[(CHARACTER_TRAITS[getActiveCharacterId()] || CHARACTER_TRAITS.male).defaultWeapon],
       hp: PLAYER_MAX_HP,
       maxHp: PLAYER_MAX_HP,
       hasArmor: false,
@@ -289,7 +290,7 @@ function createInitialState() {
       invulnTimer: 0,
       escapeAngle: 0,
 
-      weapon: WEAPONS[(CHARACTER_TRAITS[selectedCharacter] || CHARACTER_TRAITS.male).defaultWeapon],
+      weapon: WEAPONS[(CHARACTER_TRAITS[getActiveCharacterId()] || CHARACTER_TRAITS.male).defaultWeapon],
       weaponTimer: 0,
       fireTimer: 0,
       muzzleFlashTimer: 0,
@@ -687,8 +688,34 @@ btnMute.addEventListener('click', () => {
 
 // Multiplayer Lobby Logic (Step 1: Room, Matchmaking, Invite Links)
 let currentMultiRoom = null;
-const CHAR_ICONS = { male: '👨', female: '👩', cat: '🐱' };
-const CHAR_NAMES = { male: '남자 (기관총)', female: '여자 (쌍권총)', cat: '고양이 (고속)' };
+const CHAR_ICONS = { male: '👨', female: '👩', cat: '🐱', jjwfly: '💪' };
+const CHAR_NAMES = { male: '남자 (기관총)', female: '여자 (쌍권총)', cat: '고양이 (고속)', jjwfly: 'JJWFLY (쌍기관총)' };
+
+function isJjwflyName(name) {
+  return String(name || '').trim().toUpperCase() === 'JJWFLY';
+}
+
+function getEffectiveChar(name, fallback) {
+  return isJjwflyName(name) ? 'jjwfly' : (fallback || 'male');
+}
+
+function getActiveCharacterId() {
+  if (typeof multiClient !== 'undefined' && multiClient.room && multiClient.room.started) {
+    const me = (multiClient.room.players || []).find((pl) => pl.id === multiClient.myId);
+    if (me) return getEffectiveChar(me.name, me.char || selectedCharacter);
+  }
+  const nick = (playerNicknameInput && playerNicknameInput.value) || (multiNicknameInput && multiNicknameInput.value) || '';
+  return getEffectiveChar(nick, selectedCharacter);
+}
+
+if (playerNicknameInput && multiNicknameInput) {
+  playerNicknameInput.addEventListener('input', () => {
+    multiNicknameInput.value = playerNicknameInput.value;
+  });
+  multiNicknameInput.addEventListener('input', () => {
+    playerNicknameInput.value = multiNicknameInput.value;
+  });
+}
 
 function showMultiError(msg) {
   if (!multiErrorEl) return;
@@ -702,7 +729,7 @@ function showMultiError(msg) {
 }
 
 function getMultiNickname() {
-  const raw = multiNicknameInput ? multiNicknameInput.value.trim() : '';
+  const raw = (multiNicknameInput && multiNicknameInput.value.trim()) || (playerNicknameInput && playerNicknameInput.value.trim()) || '';
   return raw || '생존자';
 }
 
@@ -821,7 +848,8 @@ if (btnQuickMatch) {
   btnQuickMatch.addEventListener('click', () => {
     sound.playUiClick();
     showMultiError('');
-    multiClient.quickMatch({ name: getMultiNickname(), char: selectedCharacter, map: selectedMap });
+    const nick = getMultiNickname();
+    multiClient.quickMatch({ name: nick, char: getEffectiveChar(nick, selectedCharacter), map: selectedMap });
   });
 }
 
@@ -829,7 +857,8 @@ if (btnCreateRoom) {
   btnCreateRoom.addEventListener('click', () => {
     sound.playUiClick();
     showMultiError('');
-    multiClient.createRoom({ name: getMultiNickname(), char: selectedCharacter, map: selectedMap, isPublic: false });
+    const nick = getMultiNickname();
+    multiClient.createRoom({ name: nick, char: getEffectiveChar(nick, selectedCharacter), map: selectedMap, isPublic: false });
   });
 }
 
@@ -842,7 +871,8 @@ if (btnJoinRoom) {
       showMultiError('4자리 방 코드를 입력하세요.');
       return;
     }
-    multiClient.joinRoom({ code, name: getMultiNickname(), char: selectedCharacter });
+    const nick = getMultiNickname();
+    multiClient.joinRoom({ code, name: nick, char: getEffectiveChar(nick, selectedCharacter) });
   });
 }
 
@@ -956,7 +986,8 @@ if (typeof multiClient !== 'undefined') {
     if (typeof closeIntro === 'function') closeIntro();
     if (multiCodeInput) multiCodeInput.value = inviteCode.trim();
     openMultiModal();
-    multiClient.joinRoom({ code: inviteCode.trim(), name: getMultiNickname(), char: selectedCharacter });
+    const nick = getMultiNickname();
+    multiClient.joinRoom({ code: inviteCode.trim(), name: nick, char: getEffectiveChar(nick, selectedCharacter) });
   }
 }
 
@@ -1029,6 +1060,9 @@ function startGame() {
   shareFeedback.classList.add('hidden');
   if (!state.multi.enabled || state.multi.isHost) {
     spawnInitialItems();
+  }
+  if (state.player.characterId === 'jjwfly') {
+    showToast('💪 HIDDEN HERO [JJWFLY] 출격! (근육질 · 쌍기관총)', 3.2);
   }
   if (state.multi.enabled && state.multi.playerCount > 1) {
     const defBonus = (state.multi.playerCount - 1) * 25;
@@ -6595,6 +6629,14 @@ function drawPlayer(sx, sy, targetPlayer = state.player, labelName = null) {
     ctx.fillRect(6, -4, 24, 8);
     ctx.fillStyle = '#38bdf8';
     ctx.fillRect(12, -2, 18, 4);
+  } else if (wid === 'dual_machinegun') {
+    // JJWFLY 쌍기관총 (양손에 중기관총 2정)
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(7, -13, 22, 6);
+    ctx.fillRect(7, 7, 22, 6);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(13, -8, 6, 4);
+    ctx.fillRect(13, 12, 6, 4);
   } else if (wid === 'dual_pistol') {
     ctx.fillStyle = '#e2e8f0';
     ctx.fillRect(10, -10, 12, 4);
@@ -6613,14 +6655,20 @@ function drawPlayer(sx, sy, targetPlayer = state.player, labelName = null) {
   // Muzzle Flash (Pixel Burst)
   if (p.muzzleFlashTimer > 0) {
     ctx.fillStyle = '#fef08a';
-    ctx.fillRect(26, -5, 8, 10);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(28, -2, 6, 4);
+    if (wid === 'dual_machinegun' || wid === 'dual_pistol') {
+      ctx.fillRect(26, -13, 7, 6);
+      ctx.fillRect(26, 7, 7, 6);
+    } else {
+      ctx.fillRect(26, -5, 8, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(28, -2, 6, 4);
+    }
   }
 
   const charSpr = getPixelSprite(p.characterId || 'male');
   if (charSpr) {
-    const scale = p.vehicle ? 1.8 : 2.5;
+    const baseScale = p.characterId === 'jjwfly' ? 2.75 : 2.5;
+    const scale = p.vehicle ? 1.8 : baseScale;
     const dw = charSpr.width * scale;
     const dh = charSpr.height * scale;
     ctx.drawImage(charSpr, -dw / 2, -dh / 2, dw, dh);

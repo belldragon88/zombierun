@@ -18,6 +18,7 @@ const CHARACTER_TRAITS = {
   male: { defaultWeapon: 'machinegun', speedMult: 1.0 },
   female: { defaultWeapon: 'dual_pistol', speedMult: 1.04 },
   cat: { defaultWeapon: 'pistol', speedMult: 1.28 },
+  jjwfly: { defaultWeapon: 'dual_machinegun', speedMult: 0.88 },
 };
 
 const BASE_VISION_INNER = 285;
@@ -47,6 +48,24 @@ const WEAPONS = {
     radius: 4,
     knockback: 55,
     pierce: 1,
+    isDefault: true,
+  },
+  dual_machinegun: {
+    id: 'dual_machinegun',
+    name: '쌍기관총 (JJWFLY)',
+    icon: '🔫',
+    duration: Infinity,
+    fireInterval: 0.14,
+    bulletSpeed: 860,
+    damage: 19,
+    pellets: 1,
+    spread: 0.12,
+    range: 520,
+    color: '#facc15',
+    radius: 4,
+    knockback: 55,
+    pierce: 1,
+    isDual: true,
     isDefault: true,
   },
   dual_pistol: {
