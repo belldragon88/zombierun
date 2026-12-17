@@ -121,7 +121,7 @@ class SoundEngine {
   _preloadRockVoice() {
     if (this._rockBuffer || this._rockLoading || !this.ctx) return;
     this._rockLoading = true;
-    fetch('assets/rocknroll.mp3?v=85')
+    fetch('assets/rocknroll.mp3?v=86')
       .then((res) => (res.ok ? res.arrayBuffer() : null))
       .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
       .then((decoded) => {
@@ -788,27 +788,39 @@ class SoundEngine {
     this.init();
     if (!this.ctx) return;
 
-    // Heavy distorted rock power-chord sting
-    this.playTone({ delay: 0.0, freq: 82.41, endFreq: 82.41, duration: 0.28, type: 'sawtooth', gain: 0.16, distort: true });
-    this.playTone({ delay: 0.0, freq: 123.47, endFreq: 123.47, duration: 0.28, type: 'sawtooth', gain: 0.12, distort: true });
-    this.playTone({ delay: 0.16, freq: 98.0, endFreq: 110.0, duration: 0.42, type: 'sawtooth', gain: 0.16, distort: true });
+    // Heavy distorted rock power-chord sting + Red Alert style radio click
+    this._playNoiseBurst({ duration: 0.045, filterType: 'bandpass', filterFreq: 2400, gain: 0.14, distort: false });
+    this.playTone({ delay: 0.0, freq: 110.0, endFreq: 110.0, duration: 0.18, type: 'sawtooth', gain: 0.13, distort: true });
+    this.playTone({ delay: 0.12, freq: 146.83, endFreq: 164.81, duration: 0.28, type: 'sawtooth', gain: 0.14, distort: true });
 
     const playBuf = (buffer) => {
       if (!buffer || !this.ctx || this.muted) return;
-      const t = this.ctx.currentTime + 0.04;
+      const t = this.ctx.currentTime + 0.03;
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
 
-      // Gritty overdrive + warm mid-punch for tough action-hero radio/gravel feel
+      // Red Alert 2 tactical radio EQ (mid-punch + crisp grit)
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(210, t);
+
+      const presence = this.ctx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.setValueAtTime(1650, t);
+      presence.Q.setValueAtTime(1.2, t);
+      presence.gain.setValueAtTime(6, t);
+
       const cleanGain = this.ctx.createGain();
-      cleanGain.gain.setValueAtTime(1.15, t);
-      src.connect(cleanGain);
+      cleanGain.gain.setValueAtTime(1.25, t);
+      src.connect(hp);
+      hp.connect(presence);
+      presence.connect(cleanGain);
       cleanGain.connect(this.sfxGain);
 
       if (this.sfxDistBus) {
         const gritGain = this.ctx.createGain();
-        gritGain.gain.setValueAtTime(0.45, t);
-        src.connect(gritGain);
+        gritGain.gain.setValueAtTime(0.55, t);
+        presence.connect(gritGain);
         gritGain.connect(this.sfxDistBus);
       }
 
@@ -818,7 +830,7 @@ class SoundEngine {
     if (this._rockBuffer) {
       playBuf(this._rockBuffer);
     } else {
-      fetch('assets/rocknroll.mp3?v=85')
+      fetch('assets/rocknroll.mp3?v=86')
         .then((res) => (res.ok ? res.arrayBuffer() : null))
         .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
         .then((decoded) => {
