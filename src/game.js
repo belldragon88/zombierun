@@ -1984,7 +1984,8 @@ function spawnZombie() {
   // 멀티플레이 시 살아있는 모든 팀원(방장+게스트) 주변에 고르게 좀비 스폰
   const anchors = [];
   if (!p.dead) anchors.push(p);
-  if (state.multi && state.multi.enabled) {
+  const isMulti = !!(state.multi && state.multi.enabled);
+  if (isMulti) {
     for (const rp of state.remotePlayers.values()) {
       if (!rp.dead) anchors.push(rp);
     }
