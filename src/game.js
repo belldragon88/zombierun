@@ -107,7 +107,6 @@ const multiErrorEl = document.getElementById('multi-error');
 const multiEntryView = document.getElementById('multi-entry-view');
 const multiRoomView = document.getElementById('multi-room-view');
 const multiNicknameInput = document.getElementById('multi-nickname');
-const playerNicknameInput = document.getElementById('player-nickname');
 const btnQuickMatch = document.getElementById('btn-quick-match');
 const btnCreateRoom = document.getElementById('btn-create-room');
 const multiCodeInput = document.getElementById('multi-code-input');
@@ -535,10 +534,11 @@ window.addEventListener('keyup', (e) => {
 });
 
 const QUICK_CHAT_OPTIONS = [
-  { text: '따라와!', startDeg: -165, endDeg: -115, color: '#38bdf8' },
-  { text: '오예!', startDeg: -115, endDeg: -65, color: '#facc15' },
-  { text: '안녕!', startDeg: -65, endDeg: -15, color: '#4ade80' },
+  { text: '따라와!', startDeg: -172, endDeg: -117, color: '#38bdf8' },
+  { text: '오예!', startDeg: -117, endDeg: -63, color: '#facc15' },
+  { text: '안녕!', startDeg: -63, endDeg: -8, color: '#4ade80' },
 ];
+let lastTouchTapAt = 0;
 
 function getCanvasLogicalPos(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
@@ -559,8 +559,8 @@ function getChatWheelSector(clientX, clientY) {
   const dx = lx - psx;
   const dy = ly - psy;
   const dist = Math.hypot(dx, dy);
-  if (dist <= 44) return { onPlayer: true, sectorIdx: -1 };
-  if (dist >= 24 && dist <= 112) {
+  if (dist <= 52) return { onPlayer: true, sectorIdx: -1 };
+  if (dist >= 32 && dist <= 165) {
     const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
     for (let i = 0; i < QUICK_CHAT_OPTIONS.length; i++) {
       const opt = QUICK_CHAT_OPTIONS[i];
@@ -606,6 +606,7 @@ function handleChatWheelTap(clientX, clientY) {
 }
 
 canvas.addEventListener('click', (e) => {
+  if (performance.now() - lastTouchTapAt < 450) return;
   handleChatWheelTap(e.clientX, e.clientY);
 });
 
@@ -621,6 +622,7 @@ canvas.addEventListener('touchstart', (e) => {
   if (state && state.chatWheelOpen) {
     const { sectorIdx } = getChatWheelSector(t.clientX, t.clientY);
     if (sectorIdx >= 0) {
+      lastTouchTapAt = performance.now();
       triggerQuickChat(QUICK_CHAT_OPTIONS[sectorIdx].text);
       return;
     }
@@ -651,7 +653,8 @@ canvas.addEventListener('touchmove', (e) => {
 }, { passive: true });
 
 canvas.addEventListener('touchend', () => {
-  if (touchControl.active && (touchControl.movedDist || 0) < 10) {
+  if (touchControl.active && (touchControl.movedDist || 0) < 12) {
+    lastTouchTapAt = performance.now();
     handleChatWheelTap(touchControl.lastX ?? touchControl.startX, touchControl.lastY ?? touchControl.startY);
   }
   touchControl.active = false;
@@ -700,21 +703,11 @@ function getEffectiveChar(name, fallback) {
 }
 
 function getActiveCharacterId() {
-  if (typeof multiClient !== 'undefined' && multiClient.room && multiClient.room.started) {
+  if (typeof multiClient !== 'undefined' && multiClient.room) {
     const me = (multiClient.room.players || []).find((pl) => pl.id === multiClient.myId);
     if (me) return getEffectiveChar(me.name, me.char || selectedCharacter);
   }
-  const nick = (playerNicknameInput && playerNicknameInput.value) || (multiNicknameInput && multiNicknameInput.value) || '';
-  return getEffectiveChar(nick, selectedCharacter);
-}
-
-if (playerNicknameInput && multiNicknameInput) {
-  playerNicknameInput.addEventListener('input', () => {
-    multiNicknameInput.value = playerNicknameInput.value;
-  });
-  multiNicknameInput.addEventListener('input', () => {
-    playerNicknameInput.value = multiNicknameInput.value;
-  });
+  return selectedCharacter;
 }
 
 function showMultiError(msg) {
@@ -729,7 +722,7 @@ function showMultiError(msg) {
 }
 
 function getMultiNickname() {
-  const raw = (multiNicknameInput && multiNicknameInput.value.trim()) || (playerNicknameInput && playerNicknameInput.value.trim()) || '';
+  const raw = multiNicknameInput ? multiNicknameInput.value.trim() : '';
   return raw || '생존자';
 }
 
@@ -6724,8 +6717,8 @@ function drawSpeechBubble(x, y, text, timer) {
 }
 
 function drawChatWheel(cx, cy) {
-  const innerR = 30;
-  const outerR = 96;
+  const innerR = 40;
+  const outerR = 148;
   ctx.save();
   ctx.translate(cx, cy);
   for (let i = 0; i < QUICK_CHAT_OPTIONS.length; i++) {
@@ -6736,20 +6729,20 @@ function drawChatWheel(cx, cy) {
     const isHover = state.chatWheelHover === i;
 
     ctx.beginPath();
-    ctx.arc(0, 0, outerR + (isHover ? 4 : 0), a1, a2);
+    ctx.arc(0, 0, outerR + (isHover ? 6 : 0), a1, a2);
     ctx.arc(0, 0, innerR, a2, a1, true);
     ctx.closePath();
 
-    ctx.fillStyle = isHover ? opt.color : 'rgba(15, 23, 42, 0.88)';
+    ctx.fillStyle = isHover ? opt.color : 'rgba(15, 23, 42, 0.92)';
     ctx.fill();
     ctx.strokeStyle = opt.color;
-    ctx.lineWidth = isHover ? 3 : 2;
+    ctx.lineWidth = isHover ? 3.5 : 2.5;
     ctx.stroke();
 
-    const tr = (innerR + outerR) * 0.52;
+    const tr = (innerR + outerR) * 0.53;
     const tx = Math.cos(mid) * tr;
     const ty = Math.sin(mid) * tr;
-    ctx.font = 'bold 13px Pretendard, sans-serif';
+    ctx.font = 'bold 17px Pretendard, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isHover ? '#0f172a' : '#f8fafc';
