@@ -1968,8 +1968,8 @@ function pickZombieType() {
   const lv = state.level;
   if (lv <= 3) return ZOMBIE_TYPES.normal;
 
-  // 비율 기준: 일반 50 : 러너 5 : 브루트 3 : 풍선(숙주) 2 (총 60)
-  const runnerChance = 5 / 60;
+  // 비율 기준: 일반 50 : 러너 2 : 브루트 3 : 풍선(숙주) 2 (러너 출몰 확률 대폭 감소)
+  const runnerChance = 2 / 60;
   const carrierChance = lv >= 6 ? 2 / 60 : 0;
   const bruteChance = lv >= 8 ? 3 / 60 : 0;
 
@@ -1991,9 +1991,8 @@ function spawnZombie() {
   }
   if (anchors.length === 0) anchors.push(p);
 
-  // 싱글: 최대 500마리 / 멀티: 전 맵 100% 동기화를 위해 최대 300마리
-  const isMulti = state.multi && state.multi.enabled;
-  const MAX_MAP_ZOMBIES = isMulti ? 300 : 500;
+  // 맵 전체 최대 좀비 수 500마리 상한
+  const MAX_MAP_ZOMBIES = 500;
   const baseMax = Math.floor(45 + state.difficultyRatio * (MAX_MAP_ZOMBIES - 45));
   const maxZombies = Math.min(MAX_MAP_ZOMBIES, isMulti ? Math.floor(baseMax * (1 + (anchors.length - 1) * 0.4)) : baseMax);
   if (state.zombies.length >= maxZombies) return;
@@ -4972,7 +4971,7 @@ function update(dt) {
       z.probeTimer = (z.probeTimer ?? randRange(0, 0.16)) - dt;
       const goalAngle = Math.atan2(dirY, dirX);
       if (z.probeTimer <= 0) {
-        z.probeTimer = 0.16;
+        z.probeTimer = targetDist > 580 ? 0.36 : 0.16;
         const probeR = z.radius * 0.85;
         const directClear =
           isPointWalkable(z.x + dirX * 30, z.y + dirY * 30, probeR) &&
@@ -5799,6 +5798,12 @@ function render() {
     const sy = toScreenY(z.y);
     const cullPad = z.bossVariant === 'serpent' ? 720 : z.isBoss ? 190 : 60;
     if (sx < -cullPad || sx > effW + cullPad || sy < -cullPad || sy > effH + cullPad) continue;
+    if (!z.isBoss) {
+      const fdx = z.x - state.player.x;
+      const fdy = z.y - state.player.y;
+      const fogCullR = state.visionOuter + 55;
+      if (fdx * fdx + fdy * fdy > fogCullR * fogCullR) continue;
+    }
     drawZombie(z, sx, sy);
   }
 
@@ -6032,8 +6037,9 @@ function render() {
       state.visionOuter
     );
     fogGrad.addColorStop(0, 'rgba(5, 8, 14, 0)');
-    fogGrad.addColorStop(0.6, 'rgba(5, 8, 14, 0.72)');
-    fogGrad.addColorStop(1, 'rgba(5, 8, 14, 0.96)');
+    fogGrad.addColorStop(0.55, 'rgba(5, 8, 14, 0.78)');
+    fogGrad.addColorStop(0.92, 'rgba(5, 8, 14, 1)');
+    fogGrad.addColorStop(1, 'rgba(5, 8, 14, 1)');
     ctx.fillStyle = fogGrad;
     ctx.fillRect(0, 0, effW, effH);
   }
