@@ -10,6 +10,25 @@ import websockets
 
 ROOT_DIR = Path(__file__).resolve().parent
 PORT = int(os.environ.get("PORT", "8765"))
+RANKINGS_FILE = ROOT_DIR / "rankings.json"
+
+def load_rankings():
+    try:
+        if RANKINGS_FILE.is_file():
+            data = json.loads(RANKINGS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data
+    except Exception:
+        pass
+    return []
+
+def save_rankings(rows):
+    try:
+        RANKINGS_FILE.write_text(json.dumps(rows[:150], ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+RANKINGS = load_rankings()
 
 # rooms: code -> { code, public, map, state('waiting'|'playing'), host_id, players: { pid: {...} } }
 ROOMS = {}
@@ -240,12 +259,71 @@ async def process_request(path, request_headers):
     if request_headers.get("Upgrade", "").lower() == "websocket":
         return None
 
-    clean_path = urllib.parse.unquote(urllib.parse.urlsplit(path).path)
+    parsed = urllib.parse.urlsplit(path)
+    clean_path = urllib.parse.unquote(parsed.path)
     if clean_path == "/health":
         return (
             HTTPStatus.OK,
             [("Content-Type", "text/plain; charset=utf-8"), ("Access-Control-Allow-Origin", "*")],
             b"ok",
+        )
+    if clean_path == "/api/rankings":
+        qs = urllib.parse.parse_qs(parsed.query)
+        mode = (qs.get("mode", ["all"])[0] or "all").lower()
+        sort_by = qs.get("sort", ["score"])[0] or "score"
+        limit = max(1, min(50, int(qs.get("limit", ["20"])[0] or 20)))
+        rows = RANKINGS
+        if mode in ("solo", "multi"):
+            rows = [r for r in rows if r.get("mode") == mode]
+        key = "survival_time" if sort_by == "survival_time" else "score"
+        sorted_rows = sorted(rows, key=lambda r: float(r.get(key, 0) or 0), reverse=True)[:limit]
+        body = json.dumps({"rows": sorted_rows}, ensure_ascii=False).encode("utf-8")
+        return (
+            HTTPStatus.OK,
+            [
+                ("Content-Type", "application/json; charset=utf-8"),
+                ("Access-Control-Allow-Origin", "*"),
+                ("Cache-Control", "no-store"),
+            ],
+            body,
+        )
+    if clean_path == "/api/ranking_submit":
+        qs = urllib.parse.parse_qs(parsed.query)
+        name = str((qs.get("name", ["생존자"])[0] or "생존자")).strip()[:12] or "생존자"
+        mode = "multi" if qs.get("mode", ["solo"])[0] == "multi" else "solo"
+        try:
+            score = max(0, int(float(qs.get("score", ["0"])[0] or 0)))
+            survival_time = max(0.0, round(float(qs.get("survival_time", ["0"])[0] or 0), 1))
+            kills = max(0, int(float(qs.get("kills", ["0"])[0] or 0)))
+            level = max(1, int(float(qs.get("level", ["1"])[0] or 1)))
+        except Exception:
+            score, survival_time, kills, level = 0, 0.0, 0, 1
+        map_id = str(qs.get("map", ["city"])[0] or "city")[:16]
+        char_id = str(qs.get("char_id", ["male"])[0] or "male")[:16]
+        entry = {
+            "name": name,
+            "mode": mode,
+            "score": score,
+            "survival_time": survival_time,
+            "kills": kills,
+            "level": level,
+            "map": map_id,
+            "char_id": char_id,
+        }
+        RANKINGS.append(entry)
+        RANKINGS.sort(key=lambda r: float(r.get("score", 0) or 0), reverse=True)
+        if len(RANKINGS) > 150:
+            del RANKINGS[150:]
+        save_rankings(RANKINGS)
+        body = json.dumps({"ok": True}, ensure_ascii=False).encode("utf-8")
+        return (
+            HTTPStatus.OK,
+            [
+                ("Content-Type", "application/json; charset=utf-8"),
+                ("Access-Control-Allow-Origin", "*"),
+                ("Cache-Control", "no-store"),
+            ],
+            body,
         )
     if clean_path == "/" or clean_path == "":
         clean_path = "/index.html"

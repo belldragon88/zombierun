@@ -12,7 +12,7 @@
     gtag('js', new Date());
     gtag('config', 'G-ZY11J9NYQH');
   </script>
-  <link rel="stylesheet" href="style.css?v=49" />
+  <link rel="stylesheet" href="style.css?v=50" />
 </head>
 <body>
   <div id="studio-splash" class="studio-splash">
@@ -152,6 +152,21 @@
           이동 방향만 조종해 사방에서 몰려오는 좀비 떼를 피해 최대한 오래 생존하세요!
         </p>
 
+        <div id="start-top5-box" class="start-top5-box">
+          <div class="top5-header">
+            <span id="top5-title" class="top5-title">🎮 솔로 · 최장 생존시간 TOP 5</span>
+            <div id="top5-dots" class="top5-dots">
+              <button type="button" class="top5-dot active" data-idx="0" title="솔로 생존시간"></button>
+              <button type="button" class="top5-dot" data-idx="1" title="솔로 스코어"></button>
+              <button type="button" class="top5-dot" data-idx="2" title="멀티 생존시간"></button>
+              <button type="button" class="top5-dot" data-idx="3" title="멀티 스코어"></button>
+            </div>
+          </div>
+          <div id="top5-list" class="top5-list">
+            <div class="top5-empty">랭킹 불러오는 중...</div>
+          </div>
+        </div>
+
         <div class="char-select-section">
           <div class="char-select-label">CHARACTER SELECT</div>
           <div class="char-grid" id="char-grid">
@@ -195,10 +210,17 @@
         </div>
 
         <div class="best-record" id="start-best">🏆 최고 생존 기록: 00:00.0 (0점)</div>
+        <div class="start-nickname-row">
+          <label for="solo-nickname">닉네임</label>
+          <input id="solo-nickname" type="text" maxlength="12" placeholder="랭킹용 이름 (기본: 생존자)" />
+        </div>
         <div class="start-actions">
           <button id="btn-start" class="primary-btn">솔로 게임 시작 (ENTER / SPACE)</button>
           <button id="btn-multi" type="button" class="multi-entry-btn">🌐 멀티플레이 (친구 초대 / 빠른 매칭)</button>
-          <button id="btn-manual" type="button" class="secondary-btn">📖 플레이 방법 보기</button>
+          <div class="btn-row">
+            <button id="btn-ranking" type="button" class="secondary-btn">🏆 랭킹보드</button>
+            <button id="btn-manual" type="button" class="secondary-btn">📖 플레이 방법 보기</button>
+          </div>
         </div>
         <div class="studio-footer">© Belldragon Game Studio · <span id="app-version">v72</span></div>
       </div>
@@ -253,6 +275,30 @@
             <button id="btn-multi-leave" type="button" class="secondary-btn">나가기</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Ranking Modal -->
+    <div id="ranking-screen" class="overlay hidden">
+      <div class="modal-card ranking-card">
+        <div class="arcade-tag">HALL OF SURVIVORS</div>
+        <h2>🏆 글로벌 랭킹보드</h2>
+        <div id="ranking-source-note" class="ranking-note hidden"></div>
+        <div class="ranking-controls">
+          <div class="ranking-tabs" id="ranking-mode-tabs">
+            <button type="button" class="rank-tab active" data-mode="all">전체</button>
+            <button type="button" class="rank-tab" data-mode="solo">솔로</button>
+            <button type="button" class="rank-tab" data-mode="multi">멀티</button>
+          </div>
+          <div class="ranking-tabs" id="ranking-sort-tabs">
+            <button type="button" class="rank-tab active" data-sort="score">점수순</button>
+            <button type="button" class="rank-tab" data-sort="survival_time">생존시간순</button>
+          </div>
+        </div>
+        <div id="ranking-list" class="ranking-list">
+          <div class="ranking-empty">불러오는 중...</div>
+        </div>
+        <button id="btn-close-ranking" type="button" class="secondary-btn" style="margin-top: 12px;">닫기</button>
       </div>
     </div>
 
@@ -361,6 +407,11 @@
         </div>
         <div id="new-record-badge" class="new-record hidden">🎉 NEW BEST RECORD!</div>
         <div class="best-record" id="gameover-best">🏆 최고 생존 기록: 00:00.0 (0점)</div>
+        <div class="rank-submit-box rank-submit-prominent" id="rank-submit-box">
+          <input id="rank-submit-name" type="text" maxlength="12" placeholder="랭킹 등록 닉네임" />
+          <button id="btn-submit-rank" type="button" class="rank-submit-btn-gold">🏆 온라인 랭킹 남기기</button>
+        </div>
+        <div id="rank-submit-feedback" class="share-feedback hidden"></div>
         <div class="gameover-actions">
           <button id="btn-share" class="share-btn">🖼️ 결과 이미지 공유하기 (카톡 / 문자)</button>
           <div class="btn-row">
@@ -373,11 +424,12 @@
     </div>
   </div>
 
-  <script src="src/constants.js?v=88"></script>
-  <script src="src/audio.js?v=88"></script>
-  <script src="src/sprites.js?v=88"></script>
-  <script src="src/map.js?v=88"></script>
-  <script src="src/multi.js?v=88"></script>
-  <script src="src/game.js?v=88"></script>
+  <script src="src/constants.js?v=91"></script>
+  <script src="src/audio.js?v=91"></script>
+  <script src="src/sprites.js?v=91"></script>
+  <script src="src/map.js?v=91"></script>
+  <script src="src/multi.js?v=91"></script>
+  <script src="src/ranking.js?v=91"></script>
+  <script src="src/game.js?v=91"></script>
 </body>
 </html>

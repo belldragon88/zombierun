@@ -97,6 +97,16 @@ const btnRestartPause = document.getElementById('btn-restart-pause');
 const btnManual = document.getElementById('btn-manual');
 const manualScreen = document.getElementById('manual-screen');
 const btnCloseManual = document.getElementById('btn-close-manual');
+const btnRanking = document.getElementById('btn-ranking');
+const rankingScreen = document.getElementById('ranking-screen');
+const btnCloseRanking = document.getElementById('btn-close-ranking');
+const rankingListEl = document.getElementById('ranking-list');
+const rankingSourceNote = document.getElementById('ranking-source-note');
+const rankingModeTabs = document.getElementById('ranking-mode-tabs');
+const rankingSortTabs = document.getElementById('ranking-sort-tabs');
+const rankSubmitName = document.getElementById('rank-submit-name');
+const btnSubmitRank = document.getElementById('btn-submit-rank');
+const rankSubmitFeedback = document.getElementById('rank-submit-feedback');
 const btnMute = document.getElementById('btn-mute');
 const btnPause = document.getElementById('btn-pause');
 
@@ -107,6 +117,10 @@ const multiErrorEl = document.getElementById('multi-error');
 const multiEntryView = document.getElementById('multi-entry-view');
 const multiRoomView = document.getElementById('multi-room-view');
 const multiNicknameInput = document.getElementById('multi-nickname');
+const soloNicknameInput = document.getElementById('solo-nickname');
+const startTop5TitleEl = document.getElementById('top5-title');
+const startTop5DotsEl = document.getElementById('top5-dots');
+const startTop5ListEl = document.getElementById('top5-list');
 const btnQuickMatch = document.getElementById('btn-quick-match');
 const btnCreateRoom = document.getElementById('btn-create-room');
 const multiCodeInput = document.getElementById('multi-code-input');
@@ -701,6 +715,199 @@ if (btnCloseManual && manualScreen) {
     manualScreen.classList.add('hidden');
   });
 }
+
+// Leaderboard Logic
+let rankFilterMode = 'all';
+let rankSortBy = 'score';
+let rankSubmittedThisRun = false;
+
+async function loadAndRenderRankings() {
+  if (!rankingListEl || typeof window.rankingClient === 'undefined') return;
+  rankingListEl.innerHTML = '<div class="ranking-empty">불러오는 중...</div>';
+  try {
+    const { source, rows } = await window.rankingClient.fetchRankings({
+      mode: rankFilterMode,
+      sortBy: rankSortBy,
+      limit: 20,
+    });
+    if (rankingSourceNote) {
+      if (source === 'local') {
+        rankingSourceNote.textContent = 'ℹ️ 오프라인/로컬 임시 랭킹입니다. 온라인 연결 시 실시간 공유됩니다.';
+        rankingSourceNote.classList.remove('hidden');
+      } else {
+        rankingSourceNote.classList.add('hidden');
+      }
+    }
+    if (!rows || rows.length === 0) {
+      rankingListEl.innerHTML = '<div class="ranking-empty">아직 등록된 기록이 없습니다. 첫 생존 기록을 남겨보세요!</div>';
+      return;
+    }
+    rankingListEl.innerHTML = '';
+    const mapIcons = { city: '🏙️', snow: '❄️', jungle: '🌴' };
+    rows.forEach((r, idx) => {
+      const row = document.createElement('div');
+      row.className = 'ranking-row' + (idx === 0 ? ' top-1' : '');
+      const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : String(idx + 1);
+      const cIcon = CHAR_ICONS[r.char_id] || '👨';
+      const mIcon = mapIcons[r.map] || '🏙️';
+      const modeTag = r.mode === 'multi' ? '🌐 멀티' : '🎮 솔로';
+      row.innerHTML = `
+        <div class="ranking-rank">${medal}</div>
+        <div>
+          <div class="ranking-name">${cIcon} ${r.name}</div>
+          <div class="ranking-meta">${modeTag} · ${mIcon} · LV.${r.level || 1} · ${r.kills || 0}킬</div>
+        </div>
+        <div class="ranking-stat">
+          <div>${Number(r.score || 0).toLocaleString()}점</div>
+          <div class="ranking-meta">${formatTime(Number(r.survival_time || 0))}</div>
+        </div>
+      `;
+      rankingListEl.appendChild(row);
+    });
+  } catch (err) {
+    rankingListEl.innerHTML = `<div class="ranking-empty">⚠️ ${err?.message || '랭킹을 불러오지 못했습니다.'}</div>`;
+  }
+}
+
+if (btnRanking && rankingScreen) {
+  btnRanking.addEventListener('click', () => {
+    sound.init();
+    sound.playUiClick();
+    rankingScreen.classList.remove('hidden');
+    loadAndRenderRankings();
+  });
+}
+
+if (btnCloseRanking && rankingScreen) {
+  btnCloseRanking.addEventListener('click', () => {
+    sound.playUiClick();
+    rankingScreen.classList.add('hidden');
+  });
+}
+
+if (rankingModeTabs) {
+  rankingModeTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('.rank-tab');
+    if (!btn) return;
+    sound.playUiClick();
+    rankFilterMode = btn.dataset.mode || 'all';
+    rankingModeTabs.querySelectorAll('.rank-tab').forEach((b) => b.classList.toggle('active', b === btn));
+    loadAndRenderRankings();
+  });
+}
+
+if (rankingSortTabs) {
+  rankingSortTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('.rank-tab');
+    if (!btn) return;
+    sound.playUiClick();
+    rankSortBy = btn.dataset.sort || 'score';
+    rankingSortTabs.querySelectorAll('.rank-tab').forEach((b) => b.classList.toggle('active', b === btn));
+    loadAndRenderRankings();
+  });
+}
+
+if (btnSubmitRank) {
+  btnSubmitRank.addEventListener('click', async () => {
+    if (!state || rankSubmittedThisRun || typeof window.rankingClient === 'undefined') return;
+    sound.playUiClick();
+    const isMultiMode = !!(state.multi && state.multi.enabled);
+    const rawName = (rankSubmitName && rankSubmitName.value.trim()) || (isMultiMode ? getMultiNickname() : getSoloNickname());
+    const cleanName = isMultiMode ? getDisplayPlayerName(rawName) : rawName;
+    btnSubmitRank.disabled = true;
+    btnSubmitRank.textContent = '등록 중...';
+    try {
+      await window.rankingClient.submitRanking({
+        name: cleanName,
+        mode: isMultiMode ? 'multi' : 'solo',
+        score: state.score,
+        survival_time: state.elapsed,
+        kills: state.kills,
+        level: state.level,
+        map: selectedMap,
+        char_id: state.player.characterId,
+      });
+      rankSubmittedThisRun = true;
+      btnSubmitRank.textContent = '✅ 등록 완료';
+      if (rankSubmitFeedback) {
+        rankSubmitFeedback.textContent = '🏆 온라인 랭킹보드에 기록이 등록되었습니다!';
+        rankSubmitFeedback.classList.remove('hidden');
+      }
+      if (typeof renderStartTop5Slide === 'function') renderStartTop5Slide();
+    } catch (err) {
+      btnSubmitRank.disabled = false;
+      btnSubmitRank.textContent = '🏆 온라인 랭킹 남기기';
+      if (rankSubmitFeedback) {
+        rankSubmitFeedback.textContent = `⚠️ ${err?.message || '등록 실패'}`;
+        rankSubmitFeedback.classList.remove('hidden');
+      }
+    }
+  });
+}
+
+// Start Screen Rotating Top 5 Leaderboard (Solo Time -> Solo Score -> Multi Time -> Multi Score)
+const TOP5_SLIDES = [
+  { mode: 'solo', sortBy: 'survival_time', title: '🎮 솔로 · 최장 생존시간 TOP 5' },
+  { mode: 'solo', sortBy: 'score', title: '🎮 솔로 · 최고 점수 TOP 5' },
+  { mode: 'multi', sortBy: 'survival_time', title: '🌐 멀티 · 최장 생존시간 TOP 5' },
+  { mode: 'multi', sortBy: 'score', title: '🌐 멀티 · 최고 점수 TOP 5' },
+];
+let top5SlideIdx = 0;
+
+async function renderStartTop5Slide() {
+  if (!startTop5ListEl || typeof window.rankingClient === 'undefined') return;
+  const slide = TOP5_SLIDES[top5SlideIdx % TOP5_SLIDES.length];
+  if (startTop5TitleEl) startTop5TitleEl.textContent = slide.title;
+  if (startTop5DotsEl) {
+    startTop5DotsEl.querySelectorAll('.top5-dot').forEach((d, idx) => {
+      d.classList.toggle('active', idx === top5SlideIdx);
+    });
+  }
+  try {
+    const { rows } = await window.rankingClient.fetchRankings({
+      mode: slide.mode,
+      sortBy: slide.sortBy,
+      limit: 5,
+    });
+    if (!rows || rows.length === 0) {
+      startTop5ListEl.innerHTML = '<div class="top5-empty">아직 등록된 기록이 없습니다.</div>';
+      return;
+    }
+    startTop5ListEl.innerHTML = '';
+    rows.slice(0, 5).forEach((r, idx) => {
+      const row = document.createElement('div');
+      row.className = 'top5-row' + (idx === 0 ? ' is-first' : '');
+      const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : String(idx + 1);
+      const cIcon = CHAR_ICONS[r.char_id] || '👨';
+      row.innerHTML = `
+        <span class="top5-rank">${medal}</span>
+        <span class="top5-name">${cIcon} ${r.name}</span>
+        <span class="top5-time">${formatTime(Number(r.survival_time || 0))}</span>
+        <span class="top5-score">${Number(r.score || 0).toLocaleString()}점</span>
+      `;
+      startTop5ListEl.appendChild(row);
+    });
+  } catch {
+    startTop5ListEl.innerHTML = '<div class="top5-empty">랭킹을 불러오는 중...</div>';
+  }
+}
+
+if (startTop5DotsEl) {
+  startTop5DotsEl.addEventListener('click', (e) => {
+    const dot = e.target.closest('.top5-dot');
+    if (!dot) return;
+    top5SlideIdx = Number(dot.dataset.idx || 0) % TOP5_SLIDES.length;
+    renderStartTop5Slide();
+  });
+}
+
+renderStartTop5Slide();
+setInterval(() => {
+  if (gameState === 'start' && startScreen && !startScreen.classList.contains('hidden')) {
+    top5SlideIdx = (top5SlideIdx + 1) % TOP5_SLIDES.length;
+    renderStartTop5Slide();
+  }
+}, 3500);
 btnShare.addEventListener('click', shareRecord);
 btnResume.addEventListener('click', togglePause);
 btnRestartPause.addEventListener('click', startGame);
@@ -748,8 +955,28 @@ function showMultiError(msg) {
 }
 
 function getMultiNickname() {
-  const raw = multiNicknameInput ? multiNicknameInput.value.trim() : '';
+  const raw =
+    (multiNicknameInput && multiNicknameInput.value.trim()) ||
+    (soloNicknameInput && soloNicknameInput.value.trim()) ||
+    '';
   return raw || '생존자';
+}
+
+function getSoloNickname() {
+  const raw =
+    (soloNicknameInput && soloNicknameInput.value.trim()) ||
+    (multiNicknameInput && multiNicknameInput.value.trim()) ||
+    '';
+  return raw || '생존자';
+}
+
+if (soloNicknameInput && multiNicknameInput) {
+  soloNicknameInput.addEventListener('input', () => {
+    multiNicknameInput.value = soloNicknameInput.value;
+  });
+  multiNicknameInput.addEventListener('input', () => {
+    soloNicknameInput.value = multiNicknameInput.value;
+  });
 }
 
 function openMultiModal() {
@@ -1116,6 +1343,7 @@ function goToStartScreen() {
   bossAlarmOverlay.classList.add('hidden');
   startScreen.classList.remove('hidden');
   updateBestDisplays();
+  if (typeof renderStartTop5Slide === 'function') renderStartTop5Slide();
 }
 
 function togglePause() {
@@ -1401,6 +1629,17 @@ function finalizeGameOver() {
       kills: state.kills,
       level: state.level,
     });
+  }
+  rankSubmittedThisRun = false;
+  if (btnSubmitRank) {
+    btnSubmitRank.disabled = false;
+    btnSubmitRank.textContent = '🏆 온라인 랭킹 남기기';
+  }
+  if (rankSubmitFeedback) rankSubmitFeedback.classList.add('hidden');
+  if (rankSubmitName) {
+    const isMultiMode = !!(state.multi && state.multi.enabled);
+    const nick = isMultiMode ? getMultiNickname() : getSoloNickname();
+    rankSubmitName.value = nick && nick !== '생존자' ? (isMultiMode ? getDisplayPlayerName(nick) : nick) : '';
   }
 
   finalTimeEl.textContent = formatTime(state.elapsed);
