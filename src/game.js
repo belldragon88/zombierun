@@ -229,6 +229,8 @@ initCharacterSelect();
 function createInitialState() {
   return {
     elapsed: 0,
+    openingFadeTimer: 0.65,
+    openingBannerTimer: 2.15,
     dyingTimer: 0,
     difficultyTime: 0,
     score: 0,
@@ -714,7 +716,12 @@ const CHAR_ICONS = { male: '👨', female: '👩', cat: '🐱', jjwfly: '💪' }
 const CHAR_NAMES = { male: '남자 (기관총)', female: '여자 (쌍권총)', cat: '고양이 (고속)', jjwfly: 'JJWFLY (쌍기관총)' };
 
 function isJjwflyName(name) {
-  return String(name || '').trim().toUpperCase() === 'JJWFLY';
+  return /jjwfly/i.test(String(name || ''));
+}
+
+function getDisplayPlayerName(name) {
+  const cleaned = String(name || '').replace(/jjwfly/ig, '').trim();
+  return cleaned || (isJjwflyName(name) ? 'JJWFLY' : '생존자');
 }
 
 function getEffectiveChar(name, fallback) {
@@ -861,7 +868,7 @@ if (btnQuickMatch) {
     sound.playUiClick();
     showMultiError('');
     const nick = getMultiNickname();
-    multiClient.quickMatch({ name: nick, char: getEffectiveChar(nick, selectedCharacter), map: selectedMap });
+    multiClient.quickMatch({ name: getDisplayPlayerName(nick), char: getEffectiveChar(nick, selectedCharacter), map: selectedMap });
   });
 }
 
@@ -870,7 +877,7 @@ if (btnCreateRoom) {
     sound.playUiClick();
     showMultiError('');
     const nick = getMultiNickname();
-    multiClient.createRoom({ name: nick, char: getEffectiveChar(nick, selectedCharacter), map: selectedMap, isPublic: false });
+    multiClient.createRoom({ name: getDisplayPlayerName(nick), char: getEffectiveChar(nick, selectedCharacter), map: selectedMap, isPublic: false });
   });
 }
 
@@ -884,7 +891,7 @@ if (btnJoinRoom) {
       return;
     }
     const nick = getMultiNickname();
-    multiClient.joinRoom({ code, name: nick, char: getEffectiveChar(nick, selectedCharacter) });
+    multiClient.joinRoom({ code, name: getDisplayPlayerName(nick), char: getEffectiveChar(nick, selectedCharacter) });
   });
 }
 
@@ -999,7 +1006,7 @@ if (typeof multiClient !== 'undefined') {
     if (multiCodeInput) multiCodeInput.value = inviteCode.trim();
     openMultiModal();
     const nick = getMultiNickname();
-    multiClient.joinRoom({ code: inviteCode.trim(), name: nick, char: getEffectiveChar(nick, selectedCharacter) });
+    multiClient.joinRoom({ code: inviteCode.trim(), name: getDisplayPlayerName(nick), char: getEffectiveChar(nick, selectedCharacter) });
   }
 }
 
@@ -3513,6 +3520,8 @@ function collectPickup(item) {
 // Update Loop
 function update(dt) {
   const p = state.player;
+  if (state.openingFadeTimer > 0) state.openingFadeTimer = Math.max(0, state.openingFadeTimer - dt);
+  if (state.openingBannerTimer > 0) state.openingBannerTimer = Math.max(0, state.openingBannerTimer - dt);
   syncMultiplayer(dt);
   const isSimHost = !state.multi || !state.multi.enabled || state.multi.isHost;
 
@@ -4401,7 +4410,7 @@ function update(dt) {
         const gx = op.x + g.ox;
         const gy = op.y + g.oy;
         let nearest = null;
-        let minD = 360;
+        let minD = 430;
         for (let j = 0; j < state.zombies.length; j++) {
           const z = state.zombies[j];
           const zd = Math.hypot(z.x - gx, z.y - gy);
@@ -4419,19 +4428,19 @@ function update(dt) {
             y: gy + Math.sin(ang) * 10,
             prevX: gx,
             prevY: gy,
-            vx: Math.cos(ang) * 720,
-            vy: Math.sin(ang) * 720,
-            damage: 14,
-            rangeLeft: 400,
-            radius: 3.2,
+            vx: Math.cos(ang) * 760,
+            vy: Math.sin(ang) * 760,
+            damage: 36,
+            rangeLeft: 470,
+            radius: 3.8,
             color: '#93c5fd',
-            knockback: 24,
+            knockback: 38,
             pierceLeft: 1,
             isFlame: false,
             isCannon: false,
             hitIds: new Set(),
           });
-          g.fireTimer = 0.52;
+          g.fireTimer = 0.3;
         } else {
           g.fireTimer = 0.2;
         }
@@ -5930,6 +5939,46 @@ function render() {
     ctx.globalAlpha = state.flashAlpha;
     ctx.fillStyle = state.flashColor;
     ctx.fillRect(0, 0, effW, effH);
+    ctx.restore();
+  }
+
+  // Opening Fade-In + Dynamic "ZOMBIE IS COMING!" Banner (~1.5s)
+  if (state.openingFadeTimer > 0) {
+    ctx.save();
+    ctx.fillStyle = `rgba(5, 7, 12, ${clamp(state.openingFadeTimer / 0.65, 0, 1)})`;
+    ctx.fillRect(0, 0, effW, effH);
+    ctx.restore();
+  }
+  if (state.openingBannerTimer > 0 && state.openingFadeTimer <= 0.3) {
+    const dur = 1.65;
+    const rem = clamp(state.openingBannerTimer, 0, dur);
+    const prog = 1 - rem / dur; // 0 -> 1
+    const slam = prog < 0.18 ? 1.85 - (prog / 0.18) * 0.85 : 1 + Math.sin(prog * 14) * 0.03;
+    const alpha = rem < 0.35 ? rem / 0.35 : Math.min(1, prog / 0.12);
+    const shakeAmt = prog < 0.28 ? (1 - prog / 0.28) * 5 : 0;
+    const jx = (Math.random() - 0.5) * shakeAmt;
+    const jy = (Math.random() - 0.5) * shakeAmt;
+
+    ctx.save();
+    ctx.translate(effW * 0.5 + jx, effH * 0.36 + jy);
+    ctx.scale(slam, slam);
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 42px Pretendard, Impact, sans-serif';
+    ctx.shadowColor = 'rgba(239, 68, 68, 0.9)';
+    ctx.shadowBlur = 22;
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#090d16';
+    ctx.strokeText('ZOMBIE IS COMING!', 0, 0);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillText('ZOMBIE IS COMING!', 0, 0);
+
+    ctx.shadowBlur = 8;
+    ctx.font = '800 14px Pretendard, sans-serif';
+    ctx.fillStyle = '#fde047';
+    ctx.fillText('SURVIVE THE HORDE', 0, 34);
     ctx.restore();
   }
 

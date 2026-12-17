@@ -41,10 +41,10 @@ const SPRITE_PALETTES = {
   },
   jjwfly: {
     'h': '#1e293b', // 다크 헤어
-    'c': '#0f172a', // 블랙 탱크탑/벨트
+    'c': '#0f172a', // 블랙 탱크탑
     'C': '#334155', // 탱크탑 하이라이트
     'm': '#b97a56', // 근육 음영
-    'v': '#38bdf8', // 선글라스
+    'v': '#0ea5e9', // 선글라스 렌즈
   },
   zombie_normal: {
     'z': '#4ade80', // 좀비 피부
@@ -328,21 +328,21 @@ const SPRITE_MAPS = {
     '................',
   ],
   jjwfly: [
-    '....kkkkkk......',
-    '..kksssssskk....',
-    '.kSSssmmssSSk...',
-    '.kSSscCCcsSSk...',
-    'kssrcchhhcsssk..',
-    'kSsrccvhhhsssk..',
-    'kSSrccvhhhsvvk..',
-    'kSSrcchhhhsssk..',
-    'kSSrccvhhhsvvk..',
-    'kSsrccvhhhsssk..',
-    'kssrcchhhcsssk..',
-    '.kSSscCCcsSSk...',
-    '.kSSssmmssSSk...',
-    '..kksssssskk....',
-    '....kkkkkk......',
+    '.....kkkkk......',
+    '...kkssSsskk....',
+    '..kSSsmmmssSk...',
+    '..kSsccCCcsSSk..',
+    '.kccchhhhrrssk..',
+    '.kcchhhhhrrsvk..',
+    '.kcchhhhhrrssk..',
+    '.kcchhhhhrrssk..',
+    '.kcchhhhhrrsvk..',
+    '.kccchhhhrrssk..',
+    '..kSsccCCcsSSk..',
+    '..kSSsmmmssSk...',
+    '...kkssSsskk....',
+    '.....kkkkk......',
+    '................',
     '................',
   ],
   zombie_normal_w0: [

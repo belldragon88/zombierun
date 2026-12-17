@@ -63,20 +63,20 @@ class SoundEngine {
     }
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-15, t);
-    compressor.knee.setValueAtTime(18, t);
-    compressor.ratio.setValueAtTime(5, t);
+    compressor.threshold.setValueAtTime(-6, t);
+    compressor.knee.setValueAtTime(12, t);
+    compressor.ratio.setValueAtTime(4, t);
     compressor.attack.setValueAtTime(0.004, t);
     compressor.release.setValueAtTime(0.2, t);
 
     this.masterGain = ctx.createGain();
-    this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.9, t);
+    this.masterGain.gain.setValueAtTime(this.muted ? 0 : 1.35, t);
 
     this.bgmGain = ctx.createGain();
-    this.bgmGain.gain.setValueAtTime(0.32, t);
+    this.bgmGain.gain.setValueAtTime(0.62, t);
 
     this.sfxGain = ctx.createGain();
-    this.sfxGain.gain.setValueAtTime(0.88, t);
+    this.sfxGain.gain.setValueAtTime(1.2, t);
 
     // Persistent shared BGM Guitar Bus (1 WaveShaper + warm cabinet LP filter -> zero per-note DSP allocation!)
     const bgmShaper = ctx.createWaveShaper();
@@ -117,7 +117,7 @@ class SoundEngine {
   toggleMute() {
     this.muted = !this.muted;
     if (this.ctx && this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.9, this.ctx.currentTime, 0.02);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 1.35, this.ctx.currentTime, 0.02);
     }
     return this.muted;
   }
