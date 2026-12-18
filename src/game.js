@@ -103,6 +103,12 @@ const btnCloseManual = document.getElementById('btn-close-manual');
 const btnRanking = document.getElementById('btn-ranking');
 const rankingScreen = document.getElementById('ranking-screen');
 const btnCloseRanking = document.getElementById('btn-close-ranking');
+const newsTickerBtn = document.getElementById('news-ticker-btn');
+const newsTickerBadge = document.getElementById('news-ticker-badge');
+const newsTickerText = document.getElementById('news-ticker-text');
+const changelogScreen = document.getElementById('changelog-screen');
+const changelogListEl = document.getElementById('changelog-list');
+const btnCloseChangelog = document.getElementById('btn-close-changelog');
 const rankingListEl = document.getElementById('ranking-list');
 const rankingSourceNote = document.getElementById('ranking-source-note');
 const rankingModeTabs = document.getElementById('ranking-mode-tabs');
@@ -835,6 +841,75 @@ if (btnCloseRanking && rankingScreen) {
   btnCloseRanking.addEventListener('click', () => {
     sound.playUiClick();
     rankingScreen.classList.add('hidden');
+  });
+}
+
+function initChangelogTicker() {
+  const history = typeof VERSION_HISTORY !== 'undefined' && Array.isArray(VERSION_HISTORY) ? VERSION_HISTORY : [];
+  if (history.length === 0) return;
+  const latest = history[0];
+  if (newsTickerBadge) {
+    newsTickerBadge.textContent = `NEW ${latest.version}`;
+  }
+  if (newsTickerText) {
+    newsTickerText.textContent = `좀비지옥에 오신걸 환영합니다. 글로벌 랭킹에 도전하세요!  ···  [${latest.version}] ${latest.headline}  ···  클릭해서 전체 버전별 업데이트 일람 보기 📰`;
+  }
+}
+
+function renderChangelogModal() {
+  if (!changelogListEl) return;
+  const history = typeof VERSION_HISTORY !== 'undefined' && Array.isArray(VERSION_HISTORY) ? VERSION_HISTORY : [];
+  changelogListEl.innerHTML = '';
+  if (history.length === 0) {
+    changelogListEl.innerHTML = '<div class="ranking-empty">업데이트 내역이 없습니다.</div>';
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  history.forEach((entry, idx) => {
+    const item = document.createElement('div');
+    item.className = 'changelog-item' + (idx === 0 ? ' is-latest' : '');
+
+    const head = document.createElement('div');
+    head.className = 'changelog-item-head';
+    const ver = document.createElement('span');
+    ver.className = 'changelog-ver';
+    ver.textContent = entry.version;
+    const title = document.createElement('span');
+    title.className = 'changelog-headline';
+    title.textContent = entry.headline;
+    head.appendChild(ver);
+    head.appendChild(title);
+    item.appendChild(head);
+
+    if (Array.isArray(entry.changes) && entry.changes.length > 0) {
+      const ul = document.createElement('ul');
+      ul.className = 'changelog-bullets';
+      entry.changes.forEach((line) => {
+        const li = document.createElement('li');
+        li.textContent = line;
+        ul.appendChild(li);
+      });
+      item.appendChild(ul);
+    }
+    frag.appendChild(item);
+  });
+  changelogListEl.appendChild(frag);
+}
+
+initChangelogTicker();
+
+if (newsTickerBtn && changelogScreen) {
+  newsTickerBtn.addEventListener('click', () => {
+    sound.init();
+    sound.playUiClick();
+    renderChangelogModal();
+    changelogScreen.classList.remove('hidden');
+  });
+}
+if (btnCloseChangelog && changelogScreen) {
+  btnCloseChangelog.addEventListener('click', () => {
+    sound.playUiClick();
+    changelogScreen.classList.add('hidden');
   });
 }
 

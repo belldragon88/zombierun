@@ -1501,3 +1501,135 @@ textarea {
   font-size: 16px !important;
   touch-action: manipulation;
 }
+
+/* Main Menu News Ticker & Changelog Modal */
+.news-ticker-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.92));
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  border-radius: 10px;
+  padding: 6px 10px;
+  margin: -6px 0 12px;
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+  transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s;
+}
+
+.news-ticker-btn:hover {
+  border-color: rgba(250, 204, 21, 0.85);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.22);
+}
+
+.news-ticker-btn:active {
+  transform: scale(0.99);
+}
+
+.news-ticker-badge {
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #ef4444, #f97316);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  padding: 3px 7px;
+  border-radius: 6px;
+  text-transform: uppercase;
+}
+
+.news-ticker-track {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  position: relative;
+}
+
+.news-ticker-text {
+  display: inline-block;
+  padding-left: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fde68a;
+  animation: newsTickerScroll 16s linear infinite;
+}
+
+.news-ticker-btn:hover .news-ticker-text {
+  animation-play-state: paused;
+}
+
+@keyframes newsTickerScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+.changelog-card {
+  max-width: 560px;
+}
+
+.changelog-list {
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  padding-right: 4px;
+}
+
+.changelog-item {
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.changelog-item.is-latest {
+  border-color: rgba(250, 204, 21, 0.65);
+  background: rgba(250, 204, 21, 0.08);
+}
+
+.changelog-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.changelog-ver {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.changelog-item.is-latest .changelog-ver {
+  background: rgba(250, 204, 21, 0.2);
+  color: #facc15;
+  border-color: rgba(250, 204, 21, 0.6);
+}
+
+.changelog-headline {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.changelog-bullets {
+  margin: 0;
+  padding-left: 16px;
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.55;
+}

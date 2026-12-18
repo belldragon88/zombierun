@@ -152,6 +152,13 @@
           이동 방향만 조종해 사방에서 몰려오는 좀비 떼를 피해 최대한 오래 생존하세요!
         </p>
 
+        <button id="news-ticker-btn" type="button" class="news-ticker-btn" title="클릭해서 전체 업데이트 일람 보기">
+          <span id="news-ticker-badge" class="news-ticker-badge">NEW v104</span>
+          <span class="news-ticker-track">
+            <span id="news-ticker-text" class="news-ticker-text">업데이트 내역을 불러오는 중...</span>
+          </span>
+        </button>
+
         <div id="start-top5-box" class="start-top5-box">
           <div class="top5-header">
             <span id="top5-title" class="top5-title">🎮 솔로 · 최장 생존시간 TOP 5</span>
@@ -314,6 +321,16 @@
       </div>
     </div>
 
+    <!-- Changelog / Version History Modal -->
+    <div id="changelog-screen" class="overlay hidden">
+      <div class="modal-card changelog-card">
+        <div class="arcade-tag">PATCH NOTES</div>
+        <h2>📰 버전별 업데이트 일람</h2>
+        <div id="changelog-list" class="changelog-list"></div>
+        <button id="btn-close-changelog" type="button" class="secondary-btn" style="margin-top: 12px;">닫기</button>
+      </div>
+    </div>
+
     <!-- Manual Modal -->
     <div id="manual-screen" class="overlay hidden">
       <div class="modal-card manual-card">
@@ -436,12 +453,13 @@
     </div>
   </div>
 
-  <script src="src/constants.js?v=103"></script>
-  <script src="src/audio.js?v=103"></script>
-  <script src="src/sprites.js?v=103"></script>
-  <script src="src/map.js?v=103"></script>
-  <script src="src/multi.js?v=103"></script>
-  <script src="src/ranking.js?v=103"></script>
-  <script src="src/game.js?v=103"></script>
+  <script src="src/constants.js?v=104"></script>
+  <script src="src/changelog.js?v=104"></script>
+  <script src="src/audio.js?v=104"></script>
+  <script src="src/sprites.js?v=104"></script>
+  <script src="src/map.js?v=104"></script>
+  <script src="src/multi.js?v=104"></script>
+  <script src="src/ranking.js?v=104"></script>
+  <script src="src/game.js?v=104"></script>
 </body>
 </html>
