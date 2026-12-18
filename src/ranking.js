@@ -36,33 +36,49 @@
 
   function saveLocal(rows) {
     try {
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(rows.slice(0, 50)));
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(rows));
     } catch {}
   }
 
-  async function fetchRankings({ mode = 'all', sortBy = 'score', limit = 20 } = {}) {
+  async function fetchRankings({ mode = 'all', sortBy = 'score', limit = 0 } = {}) {
     const orderCol = sortBy === 'survival_time' ? 'survival_time' : 'score';
+    const hasLimit = Number(limit) > 0;
+    const reqLimit = hasLimit ? Math.floor(Number(limit)) : 0;
 
     if (isSupabaseConfigured()) {
       const base = SUPABASE_URL.replace(/\/+$/, '');
-      let url = `${base}/rest/v1/rankings?select=*&order=${orderCol}.desc&limit=${limit}`;
-      if (mode === 'solo' || mode === 'multi') {
-        url += `&mode=eq.${mode}`;
+      const filter = (mode === 'solo' || mode === 'multi') ? `&mode=eq.${mode}` : '';
+      const headers = {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      };
+      if (hasLimit) {
+        const url = `${base}/rest/v1/rankings?select=*&order=${orderCol}.desc&limit=${reqLimit}${filter}`;
+        const res = await fetch(url, { headers });
+        if (!res.ok) throw new Error(`랭킹 불러오기 실패 (${res.status})`);
+        const rows = await res.json();
+        return { source: 'supabase', rows: Array.isArray(rows) ? rows : [] };
       }
-      const res = await fetch(url, {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        },
-      });
-      if (!res.ok) throw new Error(`랭킹 불러오기 실패 (${res.status})`);
-      const rows = await res.json();
-      return { source: 'supabase', rows: Array.isArray(rows) ? rows : [] };
+      // 전체 랭킹 조회 (Supabase 1000건 기본 상한을 넘겨도 끝까지 페이지네이션)
+      const allRows = [];
+      const pageSize = 1000;
+      let offset = 0;
+      while (true) {
+        const url = `${base}/rest/v1/rankings?select=*&order=${orderCol}.desc&limit=${pageSize}&offset=${offset}${filter}`;
+        const res = await fetch(url, { headers });
+        if (!res.ok) throw new Error(`랭킹 불러오기 실패 (${res.status})`);
+        const page = await res.json();
+        if (!Array.isArray(page) || page.length === 0) break;
+        allRows.push(...page);
+        if (page.length < pageSize) break;
+        offset += pageSize;
+      }
+      return { source: 'supabase', rows: allRows };
     }
 
     try {
       const base = resolveServerBase();
-      const url = `${base}/api/rankings?mode=${encodeURIComponent(mode)}&sort=${encodeURIComponent(orderCol)}&limit=${limit}`;
+      const url = `${base}/api/rankings?mode=${encodeURIComponent(mode)}&sort=${encodeURIComponent(orderCol)}&limit=${reqLimit}`;
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
@@ -73,7 +89,43 @@
     let rows = loadLocal();
     if (mode !== 'all') rows = rows.filter((r) => r.mode === mode);
     rows.sort((a, b) => (b[orderCol] || 0) - (a[orderCol] || 0));
-    return { source: 'local', rows: rows.slice(0, limit) };
+    return { source: 'local', rows: hasLimit ? rows.slice(0, reqLimit) : rows };
+  }
+
+  async function startRunSession() {
+    try {
+      const base = resolveServerBase();
+      const res = await fetch(`${base}/api/run_start`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.token) return data.token;
+      }
+    } catch {}
+    return null;
+  }
+
+  function validateAntiCheat(clean, antiCheat) {
+    const ac = antiCheat || {};
+    if (ac.webdriver || navigator.webdriver) {
+      throw new Error('자동화 도구(AI/매크로) 환경에서는 랭킹을 등록할 수 없습니다.');
+    }
+    if ((ac.untrustedInputs || 0) > 0) {
+      throw new Error('비정상적인 스크립트 입력이 감지되어 랭킹을 등록할 수 없습니다.');
+    }
+    if (clean.survival_time > 15 && (ac.humanInputs ?? 1) <= 0) {
+      throw new Error('실제 조작 입력이 확인되지 않아 랭킹을 등록할 수 없습니다.');
+    }
+    if (typeof ac.realElapsedSec === 'number' && clean.survival_time > ac.realElapsedSec + 8) {
+      throw new Error('실제 플레이 시간과 생존 시간이 일치하지 않습니다.');
+    }
+    const maxPlausibleScore = clean.kills * 600 + clean.survival_time * 150 + 30000;
+    if (clean.score > maxPlausibleScore) {
+      throw new Error('비정상적인 점수 수치가 감지되었습니다.');
+    }
+    const maxPlausibleLevel = Math.min(10, 2 + Math.floor(clean.survival_time / 25));
+    if (clean.level > maxPlausibleLevel) {
+      throw new Error('비정상적인 레벨 수치가 감지되었습니다.');
+    }
   }
 
   async function submitRanking(entry) {
@@ -87,6 +139,33 @@
       map: String(entry.map || 'city'),
       char_id: String(entry.char_id || 'male'),
     };
+
+    const ac = entry.antiCheat || {};
+    validateAntiCheat(clean, ac);
+
+    if (entry.runToken) {
+      const base = resolveServerBase();
+      const vParams = new URLSearchParams({
+        token: String(entry.runToken),
+        score: String(clean.score),
+        survival_time: String(clean.survival_time),
+        kills: String(clean.kills),
+        level: String(clean.level),
+        wd: ac.webdriver || navigator.webdriver ? '1' : '0',
+        ut: String(ac.untrustedInputs || 0),
+        hi: String(ac.humanInputs ?? 1),
+      });
+      let vRes = null;
+      try {
+        vRes = await fetch(`${base}/api/run_verify?${vParams.toString()}`, { cache: 'no-store' });
+      } catch {}
+      if (vRes) {
+        const vData = await vRes.json().catch(() => null);
+        if (!vRes.ok || (vData && vData.ok === false)) {
+          throw new Error((vData && vData.error) || '서버 기록 검증에 실패했습니다.');
+        }
+      }
+    }
 
     const localRows = loadLocal();
     localRows.push({ ...clean, created_at: new Date().toISOString() });
@@ -130,6 +209,7 @@
 
   window.rankingClient = {
     isConfigured: isSupabaseConfigured,
+    startRunSession,
     fetchRankings,
     submitRanking,
   };

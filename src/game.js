@@ -246,6 +246,14 @@ initCharacterSelect();
 function createInitialState() {
   return {
     elapsed: 0,
+    runToken: null,
+    antiCheat: {
+      startedWallMs: performance.now(),
+      webdriver: Boolean(navigator.webdriver),
+      untrustedInputs: 0,
+      humanInputs: 0,
+      pausedMs: 0,
+    },
     openingFadeTimer: 0.65,
     openingBannerTimer: 3.45,
     dyingTimer: 0,
@@ -542,6 +550,10 @@ window.addEventListener('keydown', ensureMenuBgm);
 
 // Input Handling (Keyboard + Touch)
 window.addEventListener('keydown', (e) => {
+  if (gameState === 'playing' && state && state.antiCheat) {
+    if (!e.isTrusted) state.antiCheat.untrustedInputs += 1;
+    else state.antiCheat.humanInputs += 1;
+  }
   const code = e.code;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
     e.preventDefault();
@@ -656,6 +668,10 @@ canvas.addEventListener('mousemove', (e) => {
 
 canvas.addEventListener('touchstart', (e) => {
   if (gameState !== 'playing') return;
+  if (state && state.antiCheat) {
+    if (!e.isTrusted) state.antiCheat.untrustedInputs += 1;
+    else state.antiCheat.humanInputs += 1;
+  }
   const t = e.touches[0];
   if (state && state.chatWheelOpen) {
     const { sectorIdx } = getChatWheelSector(t.clientX, t.clientY);
@@ -762,7 +778,7 @@ async function loadAndRenderRankings() {
     const { source, rows } = await window.rankingClient.fetchRankings({
       mode: rankFilterMode,
       sortBy: rankSortBy,
-      limit: 20,
+      limit: 0,
     });
     if (rankingSourceNote) {
       if (source === 'local') {
@@ -778,6 +794,7 @@ async function loadAndRenderRankings() {
     }
     rankingListEl.innerHTML = '';
     const mapIcons = { city: '🏙️', snow: '❄️', jungle: '🌴' };
+    const frag = document.createDocumentFragment();
     rows.forEach((r, idx) => {
       const row = document.createElement('div');
       row.className = 'ranking-row' + (idx === 0 ? ' top-1' : '');
@@ -788,7 +805,7 @@ async function loadAndRenderRankings() {
       row.innerHTML = `
         <div class="ranking-rank">${medal}</div>
         <div>
-          <div class="ranking-name">${cIcon} ${r.name}</div>
+          <div class="ranking-name"></div>
           <div class="ranking-meta">${modeTag} · ${mIcon} · LV.${r.level || 1} · ${r.kills || 0}킬</div>
         </div>
         <div class="ranking-stat">
@@ -796,8 +813,10 @@ async function loadAndRenderRankings() {
           <div class="ranking-meta">${formatTime(Number(r.survival_time || 0))}</div>
         </div>
       `;
-      rankingListEl.appendChild(row);
+      row.querySelector('.ranking-name').textContent = `${cIcon} ${r.name || '생존자'}`;
+      frag.appendChild(row);
     });
+    rankingListEl.appendChild(frag);
   } catch (err) {
     rankingListEl.innerHTML = `<div class="ranking-empty">⚠️ ${err?.message || '랭킹을 불러오지 못했습니다.'}</div>`;
   }
@@ -860,6 +879,13 @@ if (btnSubmitRank) {
         level: state.level,
         map: selectedMap,
         char_id: state.player.characterId,
+        runToken: state.runToken,
+        antiCheat: state.antiCheat
+          ? {
+              ...state.antiCheat,
+              realElapsedSec: Math.max(0, (performance.now() - state.antiCheat.startedWallMs - state.antiCheat.pausedMs) / 1000),
+            }
+          : null,
       });
       rankSubmittedThisRun = true;
       btnSubmitRank.textContent = '✅ 등록 완료';
@@ -1340,6 +1366,11 @@ function startGame() {
   shareFeedback.classList.add('hidden');
   if (!state.multi.enabled || state.multi.isHost) {
     spawnInitialItems();
+  }
+  if (typeof window.rankingClient !== 'undefined' && typeof window.rankingClient.startRunSession === 'function') {
+    window.rankingClient.startRunSession().then((token) => {
+      if (state && token) state.runToken = token;
+    }).catch(() => {});
   }
   sound.playRockAndRollVoice();
   if (state.player.characterId === 'jjwfly') {
@@ -7272,12 +7303,15 @@ let lastLoopErrAt = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   if (!lastFrameTime) lastFrameTime = now;
-  const dt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
+  const rawDtMs = Math.max(0, now - lastFrameTime);
+  const dt = Math.min(0.05, rawDtMs / 1000);
   lastFrameTime = now;
 
   try {
     if (gameState === 'playing') {
       update(dt);
+    } else if (gameState === 'paused' && state && state.antiCheat) {
+      state.antiCheat.pausedMs += rawDtMs;
     } else if (gameState === 'dying') {
       updateDying(dt);
     }

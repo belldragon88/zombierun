@@ -3,7 +3,10 @@ import json
 import mimetypes
 import os
 import random
+import secrets
+import time
 import urllib.parse
+import urllib.request
 from http import HTTPStatus
 from pathlib import Path
 import websockets
@@ -11,6 +14,52 @@ import websockets
 ROOT_DIR = Path(__file__).resolve().parent
 PORT = int(os.environ.get("PORT", "8765"))
 RANKINGS_FILE = ROOT_DIR / "rankings.json"
+ACTIVE_RUNS = {}  # token -> {"started_at": float, "used": bool}
+
+
+def prune_old_runs(now):
+    stale = [k for k, v in ACTIVE_RUNS.items() if now - v["started_at"] > 21600]
+    for k in stale:
+        ACTIVE_RUNS.pop(k, None)
+
+
+def verify_run_payload(qs):
+    token = str(qs.get("token", [""])[0] or "").strip()
+    try:
+        score = max(0, int(float(qs.get("score", ["0"])[0] or 0)))
+        survival_time = max(0.0, round(float(qs.get("survival_time", ["0"])[0] or 0), 1))
+        kills = max(0, int(float(qs.get("kills", ["0"])[0] or 0)))
+        level = max(1, int(float(qs.get("level", ["1"])[0] or 1)))
+        webdriver = int(float(qs.get("wd", ["0"])[0] or 0))
+        untrusted = int(float(qs.get("ut", ["0"])[0] or 0))
+        human_inputs = int(float(qs.get("hi", ["1"])[0] or 0))
+    except Exception:
+        return False, "잘못된 기록 데이터입니다."
+
+    if webdriver > 0 or untrusted > 0:
+        return False, "자동화 도구(AI/매크로) 또는 비정상 입력이 감지되었습니다."
+    if survival_time > 15.0 and human_inputs <= 0:
+        return False, "실제 조작 입력이 확인되지 않아 랭킹에 등록할 수 없습니다."
+
+    max_plausible_score = kills * 600 + survival_time * 150 + 30000
+    if score > max_plausible_score:
+        return False, "비정상적인 점수 수치가 감지되었습니다."
+    max_plausible_level = min(10, 2 + int(survival_time // 25))
+    if level > max_plausible_level:
+        return False, "비정상적인 레벨 수치가 감지되었습니다."
+
+    if token:
+        run = ACTIVE_RUNS.get(token)
+        if not run:
+            return False, "유효하지 않거나 만료된 게임 세션입니다."
+        if run["used"]:
+            return False, "이미 랭킹에 등록된 게임 세션입니다."
+        real_elapsed = time.time() - run["started_at"]
+        if survival_time > real_elapsed + 8.0:
+            return False, "실제 플레이 시간과 생존 시간이 일치하지 않습니다."
+        run["used"] = True
+
+    return True, ""
 
 def load_rankings():
     try:
@@ -271,12 +320,14 @@ async def process_request(path, request_headers):
         qs = urllib.parse.parse_qs(parsed.query)
         mode = (qs.get("mode", ["all"])[0] or "all").lower()
         sort_by = qs.get("sort", ["score"])[0] or "score"
-        limit = max(1, min(50, int(qs.get("limit", ["20"])[0] or 20)))
+        limit = int(qs.get("limit", ["0"])[0] or 0)
         rows = RANKINGS
         if mode in ("solo", "multi"):
             rows = [r for r in rows if r.get("mode") == mode]
         key = "survival_time" if sort_by == "survival_time" else "score"
-        sorted_rows = sorted(rows, key=lambda r: float(r.get(key, 0) or 0), reverse=True)[:limit]
+        sorted_rows = sorted(rows, key=lambda r: float(r.get(key, 0) or 0), reverse=True)
+        if limit > 0:
+            sorted_rows = sorted_rows[:limit]
         body = json.dumps({"rows": sorted_rows}, ensure_ascii=False).encode("utf-8")
         return (
             HTTPStatus.OK,
@@ -287,8 +338,48 @@ async def process_request(path, request_headers):
             ],
             body,
         )
+    if clean_path == "/api/run_start":
+        now = time.time()
+        prune_old_runs(now)
+        token = secrets.token_urlsafe(18)
+        ACTIVE_RUNS[token] = {"started_at": now, "used": False}
+        body = json.dumps({"ok": True, "token": token}, ensure_ascii=False).encode("utf-8")
+        return (
+            HTTPStatus.OK,
+            [
+                ("Content-Type", "application/json; charset=utf-8"),
+                ("Access-Control-Allow-Origin", "*"),
+                ("Cache-Control", "no-store"),
+            ],
+            body,
+        )
+    if clean_path == "/api/run_verify":
+        qs = urllib.parse.parse_qs(parsed.query)
+        ok, err_msg = verify_run_payload(qs)
+        body = json.dumps({"ok": ok, "error": err_msg}, ensure_ascii=False).encode("utf-8")
+        return (
+            HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST,
+            [
+                ("Content-Type", "application/json; charset=utf-8"),
+                ("Access-Control-Allow-Origin", "*"),
+                ("Cache-Control", "no-store"),
+            ],
+            body,
+        )
     if clean_path == "/api/ranking_submit":
         qs = urllib.parse.parse_qs(parsed.query)
+        ok, err_msg = verify_run_payload(qs)
+        if not ok:
+            body = json.dumps({"ok": False, "error": err_msg}, ensure_ascii=False).encode("utf-8")
+            return (
+                HTTPStatus.BAD_REQUEST,
+                [
+                    ("Content-Type", "application/json; charset=utf-8"),
+                    ("Access-Control-Allow-Origin", "*"),
+                    ("Cache-Control", "no-store"),
+                ],
+                body,
+            )
         name = str((qs.get("name", ["생존자"])[0] or "생존자")).strip()[:12] or "생존자"
         mode = "multi" if qs.get("mode", ["solo"])[0] == "multi" else "solo"
         try:
